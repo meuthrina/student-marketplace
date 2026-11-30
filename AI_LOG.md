@@ -734,3 +734,57 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - **Pengembangan Aplikasi Web:** Menjaga kebersihan pohon kerja Git dan konsistensi artefak dokumentasi akademik.
   - **Kriptografi:** Pencegahan kebocoran artefak kunci dan berkas sensitif dari riwayat pelacakan Git.
   - **Keamanan Komputasi & Siber:** Kepatuhan terhadap *Git Hygiene* dan standar integritas repositori perangkat lunak.
+
+
+---
+
+## Log Riwayat Penggunaan AI — Bagian: Modul 8 PAW (RESTful API v1)
+
+### Tahap 1: Implementasi RESTful API v1 untuk Entitas Project & Bid (RFC 9457)
+
+- **Tanggal / Waktu Interaksi:** 30 November 2026, 13:23 WIB
+- **Asisten AI:** Antigravity (Role: Lead Architect & Project Mentor)
+- **Kompatibilitas Tugas:** Praktikum Pengembangan Aplikasi Web (Modul 8 — Bagian 1, 2, dan 3)
+- **Komponen / Berkas yang Dimodifikasi / Dibuat:**
+  - `lib/skema.ts`: Menambahkan `STATUS_PROYEK`, `skemaProjectBaru`, `skemaProjectUbah`, `skemaKueriProject`, dan `skemaId` tanpa mengubah skema dan ekspor lama Modul 5/6.
+  - `lib/api/problem.ts`: Membuat helper `problem()`, `galatValidasi()`, `bacaJson()`, dan `bacaId()` berstandar RFC 9457 (`application/problem+json`).
+  - `app/api/v1/projects/route.ts`: Implementasi `GET` (paginasi + filter kategori via `$transaction([findMany, count])`) dan `POST` (201 Created + header `Location`).
+  - `app/api/v1/projects/[id]/route.ts`: Implementasi `GET` (200/400/404), `PATCH` (200/400/404/422 + tangkap `P2025`), dan `DELETE` (204/400/404/409 Conflict jika masih memiliki Bid).
+  - `app/api/v1/projects/[id]/bids/route.ts`: Implementasi `GET` daftar Bid milik Project terurut terbaru (`createdAt: "desc"`).
+- **Deskripsi Perubahan & Alasan Teknis:**
+  - **Validasi ID Hibrida (`skemaId`):** Menggunakan `z.union([z.cuid(), z.string().regex(/^seed-proj-\d{3,}$/)])` karena `prisma/schema.prisma` menggunakan `@default(cuid())` untuk entitas baru sedangkan `prisma/seed.ts` menggunakan ID deterministik (`seed-proj-001` s.d. `seed-proj-006`). Input invalid seperti `"abc"`, `"0"`, `"-3"`, atau karakter spasi/simbol tetap ditolak dengan 400 Bad Request.
+  - **Pencegahan Injeksi Default pada PATCH:** Memisahkan `skemaProjectDasar` tanpa `.default()` agar `skemaProjectUbah` (`partial().refine(...)`) tidak menyuntikkan nilai default saat payload `{}` dikirim.
+- **Korelasi 3 Mata Kuliah:**
+  - **Pengembangan Aplikasi Web:** Implementasi Route Handlers Next.js 16 App Router, paginasi deterministik, dan kontrak error RFC 9457.
+  - **Kriptografi:** Menjaga integritas referensi relasi `Project`–`Bid` (penolakan `409 Conflict` sebelum penghapusan agar sejalan dengan `onDelete: Restrict`).
+  - **Keamanan Komputasi & Siber:** Validasi masukan ketat di batas API (Zod 4), pencegahan kebocoran stack trace/query SQL/pesan internal Prisma ke klien, dan sanitasi parameter dinamis `id`.
+
+### Tahap 2: Spesifikasi Kontrak OpenAPI 3.1.0 & Dokumentasi Statis Redocly (Bagian 4)
+
+- **Tanggal / Waktu Interaksi:** 30 November 2026, 13:28 WIB
+- **Asisten AI:** Antigravity (Role: Lead Architect & Project Mentor)
+- **Kompatibilitas Tugas:** Praktikum Pengembangan Aplikasi Web (Modul 8 — Bagian 4: Kontrak OpenAPI 3.1 & Redocly)
+- **Komponen / Berkas yang Dibuat:**
+  - `docs/api/openapi.yaml`: Kontrak OpenAPI `3.1.0` untuk 6 operasi `/projects`, `/projects/{id}`, dan `/projects/{id}/bids` lengkap dengan komponen `IdProject`, `KategoriProyek`, `StatusProyek`, `ProjectBaru`, `ProjectUbah` (`minProperties: 1`), `Project`, `DetailProject`, `HalamanProject`, `Bid`, `DaftarBid`, dan `Problem` (RFC 9457).
+  - `redocly.yaml`: Konfigurasi linter Redocly (`extends: recommended`, `no-server-example.com: off`).
+  - `docs/api/index.html`: Bundel dokumentasi HTML statis hasil `npx @redocly/cli build-docs` (300 KiB).
+- **Deskripsi Perubahan & Alasan Teknis:**
+  - Menyelaraskan tipe nullable OpenAPI 3.1.0 menggunakan array tipe (`type: ["string", "null"]`) alih-alih `nullable: true` (OpenAPI 3.0).
+  - Menambahkan respons `500` (`Problem`) pada setiap operasi agar 100% sinkron dengan blok `catch` pada seluruh Route Handler.
+- **Korelasi 3 Mata Kuliah:**
+  - **Pengembangan Aplikasi Web:** Dokumentasi kontrak RESTful API berbasis OpenAPI 3.1.0 dan validasi skema otomatis via Redocly CLI.
+  - **Kriptografi:** Penyiapan struktur `security: []` eksplisit di tingkat root sebelum integrasi autentikasi token pada modul berikutnya.
+  - **Keamanan Komputasi & Siber:** Kontrak error standar RFC 9457 (`application/problem+json`) serta batasan panjang/rentang numerik yang identik dengan validasi server.
+
+### Tahap 3: Penyelarasan `galatValidasi`, Pengujian Manual (Bagian 5), & Dokumen Teknis Modul 8
+
+- **Tanggal / Waktu Interaksi:** 30 November 2026, 14:06 WIB
+- **Asisten AI:** Antigravity (Role: Lead Architect & Project Mentor)
+- **Kompatibilitas Tugas:** Praktikum Pengembangan Aplikasi Web (Modul 8 — Bagian 5 & Bagian H: Dokumen Teknis)
+- **Komponen / Berkas yang Dimodifikasi / Dibuat:**
+  - `lib/api/problem.ts`: Memperbaiki `galatValidasi()` agar membongkar `{ formErrors, fieldErrors } = z.flattenError(error)` dan mengirimkan `detail: formErrors[0] ?? ...` serta `errors: fieldErrors` agar selaras 100% dengan `Problem.properties.errors` di `docs/api/openapi.yaml`.
+  - `docs/praktikum/modul-08.md`: Menyusun Dokumen Teknis Modul 8 lengkap (Bagian 1–7) termasuk tabel 15 kasus uji `curl.exe -i` (100% lulus), keluaran `400`/`404`/`409`/`422`, bukti screenshot Redocly & Thunder Client (`docs/praktikum/image/modul-08/`), serta analisis keputusan teknis berdasarkan RFC 9110 & RFC 9457.
+- **Korelasi 3 Mata Kuliah:**
+  - **Pengembangan Aplikasi Web:** Verifikasi fungsional penuh 6 operasi RESTful API v1 dan dokumentasi teknis terstruktur.
+  - **Kriptografi:** Validasi integritas relasi `Project`–`Bid` pada pengujian konflik `409` (`DELETE /projects/seed-proj-001`).
+  - **Keamanan Komputasi & Siber:** Audit respons galat RFC 9457 bebas kebocoran informasi internal dan pembatasan paginasi (`batas <= 50`).
