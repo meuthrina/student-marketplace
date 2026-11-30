@@ -1,0 +1,492 @@
+openapi: 3.1.0
+info:
+  title: Studance REST API
+  version: 0.3.0
+  description: |
+    RESTful API v1 untuk platform marketplace freelance mahasiswa Studance.
+    Seluruh respons galat menggunakan format standar **Problem Details for HTTP APIs (RFC 9457)** dengan media type `application/problem+json`.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Server pengembangan lokal
+
+security: []
+
+tags:
+  - name: Projects
+    description: Operasi CRUD dan paginasi untuk entitas Project.
+  - name: Bids
+    description: Operasi pembacaan daftar penawaran (Bid) pada suatu Project.
+
+paths:
+  /projects:
+    get:
+      tags:
+        - Projects
+      summary: Ambil daftar proyek dengan paginasi dan filter kategori
+      operationId: listProjects
+      parameters:
+        - name: halaman
+          in: query
+          required: false
+          description: Nomor halaman (mulai dari 1).
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: batas
+          in: query
+          required: false
+          description: Jumlah data per halaman (maksimal 50).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+        - name: kategori
+          in: query
+          required: false
+          description: Filter berdasarkan kategori proyek.
+          schema:
+            $ref: '#/components/schemas/KategoriProyek'
+      responses:
+        '200':
+          description: Daftar proyek beserta metadata paginasi berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HalamanProject'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+
+    post:
+      tags:
+        - Projects
+      summary: Buat proyek baru
+      operationId: createProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectBaru'
+      responses:
+        '201':
+          description: Proyek baru berhasil dibuat.
+          headers:
+            Location:
+              description: URI resource proyek yang baru dibuat.
+              required: true
+              schema:
+                type: string
+                example: /api/v1/projects/cm3abc123def456ghi789jkl0
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailProject'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+
+  /projects/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdProject'
+
+    get:
+      tags:
+        - Projects
+      summary: Ambil detail satu proyek berdasarkan ID
+      operationId: getProjectById
+      responses:
+        '200':
+          description: Detail proyek ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailProject'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+
+    patch:
+      tags:
+        - Projects
+      summary: Perbarui sebagian data proyek
+      operationId: updateProjectById
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectUbah'
+      responses:
+        '200':
+          description: Proyek berhasil diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailProject'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+
+    delete:
+      tags:
+        - Projects
+      summary: Hapus proyek berdasarkan ID
+      operationId: deleteProjectById
+      responses:
+        '204':
+          description: Proyek berhasil dihapus (tanpa konten).
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+
+  /projects/{id}/bids:
+    parameters:
+      - $ref: '#/components/parameters/IdProject'
+
+    get:
+      tags:
+        - Bids
+      summary: Ambil daftar penawaran (Bid) milik suatu proyek
+      operationId: listProjectBids
+      responses:
+        '200':
+          description: Daftar penawaran proyek berhasil diambil (terurut terbaru).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DaftarBid'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+
+components:
+  parameters:
+    IdProject:
+      name: id
+      in: path
+      required: true
+      description: ID unik proyek berupa CUID standar Prisma atau ID deterministik seed (`seed-proj-XXX`).
+      schema:
+        type: string
+        pattern: '^(c[a-z0-9]{24,}|seed-proj-\d{3,})$'
+        example: seed-proj-001
+
+  schemas:
+    KategoriProyek:
+      type: string
+      enum:
+        - Web Development
+        - Mobile Apps
+        - UI/UX Design
+        - Graphic Design
+        - Data & AI
+        - Writing & Translation
+        - Video & Audio
+        - Academic & Tutoring
+
+    StatusProyek:
+      type: string
+      enum:
+        - OPEN
+        - IN_PROGRESS
+        - COMPLETED
+        - CLOSED
+
+    ProjectBaru:
+      type: object
+      required:
+        - title
+        - category
+        - description
+        - budget
+        - deadline
+      properties:
+        title:
+          type: string
+          minLength: 5
+          maxLength: 100
+          example: Pengembangan Sistem Informasi Inventaris Lab
+        category:
+          $ref: '#/components/schemas/KategoriProyek'
+        description:
+          type: string
+          minLength: 20
+          maxLength: 2000
+          example: Membangun sistem informasi inventaris laboratorium berbasis Next.js App Router dan PostgreSQL.
+        budget:
+          type: integer
+          minimum: 50000
+          maximum: 50000000
+          example: 3500000
+        deadline:
+          type: string
+          format: date-time
+          example: '2026-12-31T23:59:59.000Z'
+        isCampusOnly:
+          type: boolean
+          default: false
+        campusName:
+          type:
+            - string
+            - 'null'
+          minLength: 3
+          maxLength: 120
+          example: Universitas Pertamina
+        skills:
+          type:
+            - string
+            - 'null'
+          maxLength: 300
+          example: Next.js, TypeScript, PostgreSQL
+        status:
+          $ref: '#/components/schemas/StatusProyek'
+
+    ProjectUbah:
+      type: object
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 5
+          maxLength: 100
+        category:
+          $ref: '#/components/schemas/KategoriProyek'
+        description:
+          type: string
+          minLength: 20
+          maxLength: 2000
+        budget:
+          type: integer
+          minimum: 50000
+          maximum: 50000000
+        deadline:
+          type: string
+          format: date-time
+        isCampusOnly:
+          type: boolean
+        campusName:
+          type:
+            - string
+            - 'null'
+          minLength: 3
+          maxLength: 120
+        skills:
+          type:
+            - string
+            - 'null'
+          maxLength: 300
+        status:
+          $ref: '#/components/schemas/StatusProyek'
+
+    Project:
+      type: object
+      required:
+        - id
+        - title
+        - category
+        - description
+        - budget
+        - deadline
+        - isCampusOnly
+        - campusName
+        - skills
+        - status
+        - bidsCount
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          example: seed-proj-001
+        title:
+          type: string
+        category:
+          $ref: '#/components/schemas/KategoriProyek'
+        description:
+          type: string
+        budget:
+          type: integer
+        deadline:
+          type: string
+          format: date-time
+        isCampusOnly:
+          type: boolean
+        campusName:
+          type:
+            - string
+            - 'null'
+        skills:
+          type:
+            - string
+            - 'null'
+        status:
+          $ref: '#/components/schemas/StatusProyek'
+        bidsCount:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    DetailProject:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/Project'
+
+    HalamanProject:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+        meta:
+          type: object
+          required:
+            - halaman
+            - batas
+            - total
+          properties:
+            halaman:
+              type: integer
+              minimum: 1
+            batas:
+              type: integer
+              minimum: 1
+              maximum: 50
+            total:
+              type: integer
+              minimum: 0
+
+    Bid:
+      type: object
+      required:
+        - id
+        - projectId
+        - studentId
+        - studentName
+        - studentEmail
+        - campusName
+        - bidAmount
+        - durationDays
+        - message
+        - portfolioUrl
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          example: seed-bid-001
+        projectId:
+          type: string
+          example: seed-proj-001
+        studentId:
+          type: string
+          example: mhs-up-001
+        studentName:
+          type: string
+        studentEmail:
+          type: string
+          format: email
+        campusName:
+          type: string
+        bidAmount:
+          type: integer
+        durationDays:
+          type: integer
+        message:
+          type: string
+        portfolioUrl:
+          type:
+            - string
+            - 'null'
+          format: uri
+        status:
+          type: string
+          example: PENDING
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    DaftarBid:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Bid'
+
+    Problem:
+      type: object
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          example: about:blank
+        title:
+          type: string
+          example: Bad Request
+        status:
+          type: integer
+          example: 400
+        detail:
+          type: string
+        instance:
+          type: string
+        errors:
+          type: object
+          additionalProperties: true
+
+  responses:
+    Problem:
+      description: Respons galat berstandar RFC 9457 (Problem Details).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
