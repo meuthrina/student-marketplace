@@ -7,6 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "vitest",
+    "test:run": "vitest run",
+    "db:test": "dotenv -e .env.test -- prisma migrate deploy",
     "test:crypto": "tsx lib/crypto/tests/crypto-scenario.test.ts && tsx lib/crypto/tests/symmetric.test.ts && tsx lib/crypto/tests/key-and-validation.test.ts"
   },
   "dependencies": {
@@ -22,19 +25,25 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@esbuild/linux-x64": "^0.28.2",
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^22.20.5",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "dotenv-cli": "^11.1.0",
     "eslint": "^9",
     "eslint-config-next": "^16.4.1",
     "prisma": "^7.10.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vite": "^8.3.4",
-    "vitest": "^5.0.4"
+    "vite": "^8.4.2",
+    "vite-tsconfig-paths": "^6.1.1",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true,
+    "esbuild@0.28.2": true
   }
 }

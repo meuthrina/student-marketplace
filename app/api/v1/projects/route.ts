@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { skemaKueriProject, skemaProjectBaru } from "@/lib/skema";
@@ -63,6 +64,8 @@ export async function POST(request: Request) {
     const project = await prisma.project.create({
       data: parsed.data,
     });
+
+    revalidateTag("projects", "max");
 
     return Response.json(
       { data: project },
