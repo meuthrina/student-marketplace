@@ -1,79 +1,56 @@
+
 import React, { Suspense } from 'react';
 import Link from 'next/link';
-import { connection } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { Prisma } from '@/generated/prisma/client';
+import { daftarProyekPublik } from '@/lib/layanan/projects';
+import KartuKurs from '@/components/features/projects/KartuKurs';
 import { ProjectCard } from '@/components/features/projects/ProjectCard';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Badge } from '@/components/ui/Badge';
-import type { Project, ProjectScope, ProjectStatus } from '@/types';
+import type { Project } from '@/types';
 
 /**
- * ProjectsPage (React Server Component - Pekan 6 PAW)
- *
- * Menampilkan katalog proyek freelance secara persisten dari PostgreSQL via Prisma ORM 7.
- * Mendukung pencarian teks (q), penyaringan kategori (category), dan filter cakupan kampus (scope / campusOnly).
- */
+ * ProjectsPage (React Server Component - Modul 9 Cache Components)
+*
+* Menampilkan katalog proyek freelance publik dari PostgreSQL melalui
+ * fungsi data bersama `daftarProyekPublik()` yang di-cache dengan tag "projects".
+ * Bagian penyaringan dinamis (`searchParams`) dibungkus <Suspense> agar tidak memicu blocking-route.
+*/
 interface ProjectsPageProps {
   searchParams?: Promise<{ q?: string; category?: string; campusOnly?: string; scope?: string }>;
 }
 
-async function ProjectsCatalog({ searchParams }: ProjectsPageProps) {
-  await connection();
+interface ProjectsCatalogProps extends ProjectsPageProps {
+  allProjects: Project[];
+}
+
+async function ProjectsCatalog({ allProjects, searchParams }: ProjectsCatalogProps) {
   const resolvedParams = searchParams ? await searchParams : {};
-  const currentScope = resolvedParams.scope?.toUpperCase() || (resolvedParams.campusOnly === 'true' ? 'UP' : 'ALL');
-  const q = resolvedParams.q?.trim();
+  const currentScope =
+    resolvedParams.scope?.toUpperCase() ||
+    (resolvedParams.campusOnly === 'true' ? 'UP' : 'ALL');
+  const q = resolvedParams.q?.trim().toLowerCase();
   const category = resolvedParams.category?.trim();
 
-  // Membangun klausa pencarian Prisma WhereInput
-  const whereClause: Prisma.ProjectWhereInput = {
-    status: 'OPEN',
-    ...(category && category !== 'Semua' ? { category } : {}),
-    ...(currentScope === 'UP' ? { isCampusOnly: true } : {}),
-    ...(currentScope === 'PUBLIC' ? { isCampusOnly: false } : {}),
-    ...(q
-      ? {
-          OR: [
-            { title: { contains: q, mode: 'insensitive' } },
-            { description: { contains: q, mode: 'insensitive' } },
-            { skills: { contains: q, mode: 'insensitive' } },
-          ],
-        }
-      : {}),
-  };
-
-  type ProjectWithBids = Prisma.ProjectGetPayload<{ include: { bids: true } }>;
-  let dbProjects: ProjectWithBids[] = [];
-  try {
-    dbProjects = await prisma.project.findMany({
-      where: whereClause,
-      orderBy: { createdAt: 'desc' },
-      include: { bids: true },
-    });
-  } catch (error) {
-    console.error('Gagal mengambil data proyek dari PostgreSQL:', error);
-    dbProjects = [];
-  }
-
-  const projects: Project[] = dbProjects.map((p) => ({
-    id: p.id,
-    title: p.title,
-    description: p.description,
-    category: p.category,
-    budget: p.budget,
-    deadline: p.deadline.toISOString(),
-    scope: (p.isCampusOnly ? 'CAMPUS_SPECIFIC' : 'PUBLIC') as ProjectScope,
-    targetCampus: p.campusName || undefined,
-    clientId: p.id,
-    clientName: p.isCampusOnly && p.campusName ? `${p.campusName} Lab/Faculty` : 'Klien Terverifikasi',
-    clientAvatar: '',
-    skillTags: p.skills ? p.skills.split(',').map((s) => s.trim()).filter(Boolean) : [],
-    status: (p.status as ProjectStatus) || 'OPEN',
-    createdAt: p.createdAt.toISOString(),
-    isCampusOnly: p.isCampusOnly,
-    skills: p.skills ? p.skills.split(',').map((s) => s.trim()).filter(Boolean) : [],
-    bidsCount: p.bidsCount || p.bids.length,
-  }));
+  const projects = allProjects.filter((p) => {
+    if (category && category !== 'Semua' && p.category !== category) {
+      return false;
+    }
+    if (currentScope === 'UP' && !p.isCampusOnly) {
+      return false;
+    }
+    if (currentScope === 'PUBLIC' && p.isCampusOnly) {
+      return false;
+    }
+    if (q) {
+      const inTitle = p.title.toLowerCase().includes(q);
+      const inDescription = p.description.toLowerCase().includes(q);
+      const inSkills = (p.skills ?? []).some((s) => s.toLowerCase().includes(q));
+      if (!inTitle && !inDescription && !inSkills) {
+        return false;
+      }
+    }
+    return true;
+  });
 
   const scopeTabs = [
     { label: 'Semua Proyek', value: 'ALL', href: '/projects' },
@@ -122,7 +99,12 @@ async function ProjectsCatalog({ searchParams }: ProjectsPageProps) {
   );
 }
 
-export default function ProjectsPage({ searchParams }: ProjectsPageProps) {
+export default async function ProjectsPage({ searchParams }: ProjectsPageProps) {
+  const { projects, diambilPada } = await daftarProyekPublik();
+  const pukul = new Date(diambilPada).toLocaleTimeString('id-ID', {
+    timeZone: 'Asia/Jakarta',
+  });
+
   return (
     <main className="w-full min-h-screen bg-[#F0F1FB] py-6 sm:py-8">
       <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-8">
@@ -140,6 +122,22 @@ export default function ProjectsPage({ searchParams }: ProjectsPageProps) {
           <p className="text-sm text-[#475569] max-w-2xl">
             Temukan berbagai lowongan proyek terverifikasi dari civitas akademika dan klien terpercaya.
           </p>
+          <p className="text-xs font-medium text-[#64748B]">
+            Data diambil pukul {pukul} WIB
+          </p>
+
+          {/* Kartu Kurs Referensi (streaming terpisah dalam Suspense agar tidak menghambat katalog) */}
+          <div className="mt-1">
+            <Suspense
+              fallback={
+                <div className="rounded-2xl border border-[#D8DDEC] bg-white/60 px-4 py-3 text-xs sm:text-sm text-[#64748B] animate-pulse">
+                  Memuat kurs referensi USD/IDR...
+                </div>
+              }
+            >
+              <KartuKurs />
+            </Suspense>
+          </div>
         </div>
 
         {/* Content with Suspense */}
@@ -150,7 +148,7 @@ export default function ProjectsPage({ searchParams }: ProjectsPageProps) {
             </div>
           }
         >
-          <ProjectsCatalog searchParams={searchParams} />
+          <ProjectsCatalog allProjects={projects} searchParams={searchParams} />
         </Suspense>
       </div>
     </main>

@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { skemaProjectUbah } from "@/lib/skema";
@@ -59,6 +60,8 @@ export async function PATCH(request: Request, context: RouteContext) {
       data: parsed.data,
     });
 
+    revalidateTag("projects", "max");
+
     return Response.json({ data: project });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
@@ -97,6 +100,8 @@ export async function DELETE(_request: Request, context: RouteContext) {
     await prisma.project.delete({
       where: { id },
     });
+
+    revalidateTag("projects", "max");
 
     return new Response(null, { status: 204 });
   } catch (error) {

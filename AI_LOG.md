@@ -788,3 +788,100 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - **Pengembangan Aplikasi Web:** Verifikasi fungsional penuh 6 operasi RESTful API v1 dan dokumentasi teknis terstruktur.
   - **Kriptografi:** Validasi integritas relasi `Project`–`Bid` pada pengujian konflik `409` (`DELETE /projects/seed-proj-001`).
   - **Keamanan Komputasi & Siber:** Audit respons galat RFC 9457 bebas kebocoran informasi internal dan pembatasan paginasi (`batas <= 50`).
+
+
+---
+
+## Log Riwayat Penggunaan AI — Section 12: Pengembangan Aplikasi Web (Praktikum Modul 9 — Pekan 10)
+
+### Tahap 1: Konsumsi Layanan Eksternal dari Server — Frankfurter API Kurs USD ke IDR (Bagian 1)
+
+- **Tanggal / Waktu Interaksi:** 10 Desember 2026, 00:30 WIB
+- **Asisten AI:** Antigravity (Role: Lead Architect & Project Mentor)
+- **Kompatibilitas Tugas:** Praktikum Pengembangan Aplikasi Web (Modul 9 — Bagian 1: Layanan Eksternal dari Server)
+- **Komponen / Berkas yang Dibuat / Dimodifikasi:**
+  - `.env.example` (Dibuat baru): Menyimpan template nama variabel lingkungan (`DATABASE_URL=`, `KURS_API_URL=`, `KURS_API_KEY=`) tanpa nilai rahasia.
+  - `.gitignore` (Diperbarui): Menambahkan `!.env.example` tepat di bawah aturan `.env*` agar `.env.example` dapat di-commit sementara berkas `.env*` rahasia tetap terabaikan.
+  - `lib/eksternal/kurs.ts` (Dibuat baru): Modul `server-only` pemanggil Frankfurter API (`base=USD&symbols=IDR`) dengan batas waktu `AbortSignal.timeout(3000)`, pemeriksaan `res.ok`, validasi skema respons Zod (`SkemaKurs`), dan pola *graceful fallback* mengembalikan `null` tanpa melempar galat.
+  - `app/api/v1/kurs/route.ts` (Dibuat baru): Route Handler `GET /api/v1/kurs` yang mengembalikan `200 OK` dengan header `Cache-Control: no-store` saat data tersedia, atau `503 Service Unavailable` berformat RFC 9457 (`problem()`) saat layanan eksternal gagal.
+  - `docs/api/openapi.yaml` (Diperbarui): Menambahkan tag `External`, path `GET /kurs` (`operationId: ambilKurs`) dengan respons `200` (beserta header `Cache-Control`) dan `503` (`Problem`), serta skema `Kurs`.
+- **Deskripsi Perubahan & Alasan Teknis:**
+  - Mengadaptasi pola konsumsi layanan eksternal Modul 9 ke domain Studance berupa kurs referensi USD ke IDR untuk estimasi anggaran proyek mahasiswa/klien.
+  - Menggunakan `import "server-only"` agar konfigurasi URL/kunci API tidak pernah bocor ke bundel JavaScript sisi klien.
+  - Menerapkan *defensive parsing* dengan `SkemaKurs.safeParse(...)` dan batas waktu 3 detik untuk mencegah *hanging request* maupun *crash* akibat perubahan struktur respons pihak ketiga.
+- **Korelasi 3 Mata Kuliah:**
+  - **Pengembangan Aplikasi Web:** Implementasi konsumsi layanan eksternal di server melalui Route Handler Next.js 16 App Router, header `Cache-Control: no-store`, dan pembaruan kontrak OpenAPI 3.1.0.
+  - **Kriptografi:** Menjaga integritas data eksternal sebelum dikonsumsi aplikasi serta memisahkan konfigurasi kunci API potensial (`KURS_API_KEY`) secara ketat di lingkungan server.
+  - **Keamanan Komputasi & Siber:** Mencegah kebocoran kredensial/variabel server ke klien (`server-only` & `.gitignore`), memitigasi risiko DoS *slow upstream* via `AbortSignal.timeout(3000)`, dan memastikan respons galat `503` tidak membocorkan detail jaringan internal (RFC 9457).
+
+### Tahap 2: Cache Components dan Revalidasi Katalog Proyek Publik (Bagian 2)
+
+- **Tanggal / Waktu Interaksi:** 10 Desember 2026, 00:40 WIB
+- **Asisten AI:** Antigravity (Role: Lead Architect & Project Mentor)
+- **Kompatibilitas Tugas:** Praktikum Pengembangan Aplikasi Web (Modul 9 — Bagian 2: Cache Components dan Revalidasi)
+- **Komponen / Berkas yang Dibuat / Dimodifikasi:**
+  - `next.config.ts` (Diverifikasi): Opsi `cacheComponents: true` dan `partialPrefetching: true` sudah terpasang di level teratas sesuai tipe `NextConfig` Next.js `16.4.1`, seluruh konfigurasi lain (`output: "standalone"`, `experimental.agentFeedback`, `turbopack`, `rewrites`) dipertahankan.
+  - `lib/layanan/projects.ts` (Dibuat baru): Fungsi data bersama `daftarProyekPublik()` bertanda `"use cache"` dengan `cacheLife("hours")` dan `cacheTag("projects")` yang mengambil daftar proyek publik berstatus `OPEN` dari Prisma beserta stempel waktu `diambilPada` (`new Date().toISOString()`).
+  - `app/projects/(catalog)/page.tsx` (Diperbarui): Mengambil data katalog dari `daftarProyekPublik()`, menampilkan stempel waktu `Data diambil pukul {pukul} WIB` (`Asia/Jakarta`), dan membungkus penyaringan dinamis berbasis `searchParams` (`ProjectsCatalog`) dalam `<Suspense>` agar tidak memicu peringatan `blocking-route`.
+  - `app/api/v1/projects/route.ts` (Diperbarui): Memanggil `revalidateTag("projects", "max")` tepat setelah `prisma.project.create(...)` berhasil pada `POST`.
+  - `app/api/v1/projects/[id]/route.ts` (Diperbarui): Memanggil `revalidateTag("projects", "max")` tepat setelah `prisma.project.update(...)` pada `PATCH` dan `prisma.project.delete(...)` pada `DELETE` berhasil.
+- **Deskripsi Perubahan & Alasan Teknis:**
+  - Memisahkan secara tegas data bersama publik (`daftarProyekPublik`) yang aman masuk ke cache bersama dari data privat per pengguna (tidak ada sesi, cookies, atau data klien privat di dalam `"use cache"`).
+  - Menggunakan pola *stale-while-revalidate* (`revalidateTag("projects", "max")`) hanya setelah mutasi basis data berhasil, bukan saat validasi Zod atau kueri gagal.
+- **Korelasi 3 Mata Kuliah:**
+  - **Pengembangan Aplikasi Web:** Penerapan Next.js 16 Cache Components (`"use cache"`, `cacheLife`, `cacheTag`, `revalidateTag`) dan streaming `<Suspense>` pada halaman katalog.
+  - **Kriptografi:** Menjaga pemisahan batas eksekusi data publik ter-cache agar tidak bercampur dengan token sesi maupun operasi verifikasi identitas mahasiswa.
+  - **Keamanan Komputasi & Siber:** Mencegah *cache poisoning* dan kebocoran data lintas pengguna dengan hanya meng-cache data publik bersama (*shared data*), serta memastikan invalidasi cache hanya terjadi pasca-mutasi tervalidasi.
+
+### Tahap 3: Kondisi Memuat, Galat, dan Sebagian pada Katalog Proyek (Bagian 3)
+
+- **Tanggal / Waktu Interaksi:** 10 Desember 2026, 00:50 WIB
+- **Asisten AI:** Antigravity (Role: Lead Architect & Project Mentor)
+- **Kompatibilitas Tugas:** Praktikum Pengembangan Aplikasi Web (Modul 9 — Bagian 3: Kondisi Memuat, Galat, dan Sebagian)
+- **Komponen / Berkas yang Dibuat / Dimodifikasi:**
+  - `components/features/projects/KartuKurs.tsx` (Dibuat baru): Server Component murni (tanpa `"use client"` dan tanpa `"use cache"`) yang memanggil `ambilKurs()`. Saat `!kurs`, menampilkan status kondisi sebagian (`role="status"`) berdesain amber agar katalog proyek tetap dapat digunakan; saat berhasil, menampilkan kurs referensi USD/IDR terformat `Intl.NumberFormat("id-ID")`, tanggal kurs, dan sumber Frankfurter API.
+  - `app/projects/(catalog)/page.tsx` (Diperbarui): Memasang `<KartuKurs />` tepat di bawah informasi `Data diambil pukul {pukul} WIB` di dalam batas `<Suspense>` tersendiri agar katalog proyek yang di-cache tidak menunggu layanan eksternal.
+  - `app/projects/(catalog)/loading.tsx` (Diperbarui): Menambahkan `aria-busy="true"`, teks aksesibilitas `<p className="sr-only">Memuat katalog proyek...</p>`, serta skeleton `animate-pulse` yang menyerupai header, kartu kurs, tab filter, dan grid 2 kolom kartu proyek.
+  - `app/projects/(catalog)/error.tsx` (Dibuat baru): Batas galat Client Component (`"use client"`) khusus segmen katalog dengan `useEffect` mencatat `console.error("galat katalog proyek", error.digest)`, tampilan ramah pengguna `role="alert"` tanpa membocorkan detail teknis server, serta tombol `"Coba lagi"` yang memanggil `retry()` (resmi didukung pada tipe `ErrorInfo` Next.js `16.4.1`).
+- **Deskripsi Perubahan & Alasan Teknis:**
+  - Mengisolasi kegagalan layanan pihak ketiga (`Frankfurter API`) pada batas `<Suspense>` dan komponen `KartuKurs` (*graceful degradation* / kondisi sebagian) sehingga fitur inti katalog proyek tidak terdampak.
+  - Memanfaatkan `retry()` resmi Next.js 16.3+ pada `error.tsx` untuk memicu pengambilan ulang data dan rendering ulang segmen katalog saat terjadi galat tak terduga.
+- **Korelasi 3 Mata Kuliah:**
+  - **Pengembangan Aplikasi Web:** Penerapan pola streaming `<Suspense>`, skeleton `loading.tsx` aksesibel, kondisi sebagian (`role="status"`), dan error boundary `error.tsx` (`retry()`) pada Next.js 16.
+  - **Kriptografi:** Menjaga pemisahan komponen server-only eksternal (`lib/eksternal/kurs.ts`) agar tidak bocor ke Client Component.
+  - **Keamanan Komputasi & Siber:** Mencegah kebocoran *stack trace* dan pesan galat teknis server ke antarmuka pengguna pada `error.tsx` (hanya mencatat `error.digest` di log) serta menjamin ketahanan ketersediaan (*availability*) aplikasi terhadap kegagalan layanan eksternal.
+
+### Tahap 4: Konfigurasi Vitest 5 dan Suite Pengujian Otomatis API & Layanan Eksternal (Bagian 4 & 5)
+
+- **Tanggal / Waktu Interaksi:** 10 Desember 2026, 01:05 WIB
+- **Asisten AI:** Antigravity (Role: Lead Architect & Project Mentor)
+- **Kompatibilitas Tugas:** Praktikum Pengembangan Aplikasi Web (Modul 9 — Bagian 4 & 5: Pengujian Route Handler & Tiruan Layanan Eksternal dengan Vitest)
+- **Komponen / Berkas yang Dibuat / Dimodifikasi:**
+  - `vitest.config.mts` (Dibuat baru): Konfigurasi Vitest dengan `tsconfigPaths()`, `environment: "node"`, `include: ["tests/**/*.test.ts"]`, `env: loadEnv(mode, process.cwd(), "")`, `fileParallelism: false`, dan `unstubGlobals: true`.
+  - `package.json` (Diperbarui): Menambahkan skrip `"test": "vitest"`, `"test:run": "vitest run"`, dan `"db:test": "dotenv -e .env.test -- prisma migrate deploy"`.
+  - `tests/api/projects.test.ts` (Dibuat baru — 7 kasus uji): Menguji `GET` dan `POST /api/v1/projects` (200 daftar & paginasi, 200 filter kategori, 400 batas > 50, 201 + header `Location` + `revalidateTag("projects", "max")`, serta `it.each` 400 JSON rusak dan 422 judul/kategori invalid).
+  - `tests/api/projects-id.test.ts` (Dibuat baru — 10 kasus uji): Menguji `GET`, `PATCH`, `DELETE /api/v1/projects/{id}` dan `GET /api/v1/projects/{id}/bids` (200/400/404 GET, 200/422 PATCH, 204/404/409 DELETE, serta 200/404 GET bids) dengan argumen `{ params: Promise.resolve({ id }) }` dan verifikasi `revalidateTag`.
+  - `tests/eksternal/kurs.test.ts` (Dibuat baru — 5 kasus uji): Menguji `ambilKurs()` dengan `vi.stubGlobal("fetch", ...)` untuk respons valid (termasuk verifikasi query `base=USD` dan `symbols=IDR`), status 503, format JSON berubah, `TimeoutError`, dan `TypeError`.
+  - `tests/api/kurs.test.ts` (Dibuat baru — 2 kasus uji): Menguji `GET /api/v1/kurs` dengan `vi.mock("@/lib/eksternal/kurs")` untuk kasus `200` (`Cache-Control: no-store`) dan `503` (`application/problem+json`).
+- **Deskripsi Perubahan & Alasan Teknis:**
+  - Menambahkan guard keamanan `process.env.DATABASE_URL?.includes("studance_test")` pada `beforeEach` di seluruh uji integrasi Prisma agar basis data pengembangan tidak mungkin terhapus secara tidak sengaja.
+  - Menghapus tabel anak `prisma.bid.deleteMany()` sebelum `prisma.project.deleteMany()` guna menghormati konstrain integritas referensial `onDelete: Restrict`.
+  - Menambahkan `vi.mock("server-only", () => ({}))` sebelum mengimpor modul yang bergantung pada `lib/prisma.ts` atau `lib/eksternal/kurs.ts` karena kedua modul mengimpor `"server-only"`.
+  - Total 24 kasus uji otomatis mencakup seluruh 7 endpoint REST API v1 Studance dan diturunkan langsung dari kontrak `docs/api/openapi.yaml`.
+- **Korelasi 3 Mata Kuliah:**
+  - **Pengembangan Aplikasi Web:** Pengujian otomatis Route Handlers Next.js 16 dengan Vitest 5, isolasi basis data uji `studance_test`, serta *mocking* `next/cache`, `server-only`, dan `fetch` global.
+  - **Kriptografi:** Verifikasi integritas relasi `Project`–`Bid` (`409 Conflict`) dan jaminan *graceful fallback* tanpa membocorkan status internal saat layanan eksternal gagal.
+  - **Keamanan Komputasi & Siber:** Isolasi ketat antara basis data pengembangan dan basis data uji (`studance_test` guard), pengujian kasus negatif (`400`, `404`, `409`, `422`, `503`), serta verifikasi bahwa uji otomatis tidak menghubungi layanan jaringan pihak ketiga asli.
+
+### Tahap 5: Koleksi Postman v2.1 dan Dokumen Teknis Modul 9 (Bagian H)
+
+- **Tanggal / Waktu Interaksi:** 10 Desember 2026, 01:30 WIB
+- **Asisten AI:** Antigravity (Role: Lead Architect & Project Mentor)
+- **Kompatibilitas Tugas:** Praktikum Pengembangan Aplikasi Web (Modul 9 — Bagian H: Dokumen Teknis & Koleksi Postman)
+- **Komponen / Berkas yang Dibuat:**
+  - `docs/api/studance-api-v1.postman_collection.json` (Dibuat baru): Koleksi Postman v2.1 lengkap untuk seluruh 7 endpoint v1 (`Projects`, `Bids`, dan `External` `GET /kurs`) beserta contoh body JSON dan skrip `pm.test` kasus positif & negatif.
+  - `docs/praktikum/modul-09.md` (Dibuat baru): Dokumen Teknis Modul 9 lengkap (Bagian 1–7) meliputi profil Frankfurter API, keluaran aktual `curl.exe -i` (`200` & `503`), strategi Cache Components & tabel pengamatan `seed-proj-005`, 3 tangkapan layar kondisi antarmuka (`./image/modul-09/`), tabel 24 kasus uji Vitest + keluaran aktual (`24/24 passed`) + lint OpenAPI + uji mutasi, analisis keputusan teknis, kendala, dan catatan pemanfaatan AI.
+- **Korelasi 3 Mata Kuliah:**
+  - **Pengembangan Aplikasi Web:** Dokumentasi teknis menyeluruh untuk konsumsi layanan eksternal, Cache Components, kondisi antarmuka, pengujian otomatis Vitest, dan koleksi Postman v2.1.
+  - **Kriptografi:** Pencatatan batas proteksi variabel lingkungan server (`server-only`) dan integritas relasi data pada pengujian konflik `409`.
+  - **Keamanan Komputasi & Siber:** Dokumentasi isolasi cache bersama vs per pengguna, isolasi basis data uji `studance_test`, serta ketahanan aplikasi terhadap kegagalan layanan pihak ketiga (RFC 9457).

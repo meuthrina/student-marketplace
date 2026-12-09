@@ -20,6 +20,8 @@ tags:
     description: Operasi CRUD dan paginasi untuk entitas Project.
   - name: Bids
     description: Operasi pembacaan daftar penawaran (Bid) pada suatu Project.
+  - name: External
+    description: Konsumsi layanan eksternal referensi dari server (kurs mata uang USD ke IDR).
 
 paths:
   /projects:
@@ -184,6 +186,29 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '500':
+          $ref: '#/components/responses/Problem'
+
+  /kurs:
+    get:
+      tags:
+        - External
+      summary: Ambil kurs referensi USD ke IDR terbaru
+      operationId: ambilKurs
+      responses:
+        '200':
+          description: Data kurs referensi USD ke IDR berhasil diambil.
+          headers:
+            Cache-Control:
+              description: Direktif kontrol cache untuk mencegah penyimpanan respons kurs di peramban dan proxy.
+              required: true
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Kurs'
+        '503':
           $ref: '#/components/responses/Problem'
 
 components:
@@ -457,6 +482,31 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Bid'
+
+    Kurs:
+      type: object
+      required:
+        - base
+        - target
+        - kursIdr
+        - tanggal
+      properties:
+        base:
+          type: string
+          example: USD
+        target:
+          type: string
+          enum:
+            - IDR
+          example: IDR
+        kursIdr:
+          type: number
+          exclusiveMinimum: 0
+          example: 16250.5
+        tanggal:
+          type: string
+          format: date
+          example: '2026-12-09'
 
     Problem:
       type: object
