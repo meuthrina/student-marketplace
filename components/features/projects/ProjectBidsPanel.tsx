@@ -2,7 +2,6 @@ import React from 'react';
 import { Bid } from '@/types';
 import { Avatar } from '@/components/ui/Avatar';
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
-import { GlassCard } from '@/components/ui/GlassCard';
 import { BidCardActions } from './BidCardActions';
 
 export interface ProjectBidsPanelProps {
@@ -10,104 +9,93 @@ export interface ProjectBidsPanelProps {
   projectId?: string;
 }
 
-export const ProjectBidsPanel: React.FC<ProjectBidsPanelProps> = ({ bids, projectId }) => {
+export const ProjectBidsPanel: React.FC<ProjectBidsPanelProps> = ({
+  bids,
+  projectId,
+}) => {
   return (
-    <GlassCard as="section" className="p-6 sm:p-8 flex flex-col gap-6 bg-white/70">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100/80 pb-4">
+    <section className="neu-surface rounded-[26px] p-6 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#141416]/8">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#E8E7FC] text-[#4338CA] text-[11px] font-bold uppercase tracking-wider">
-              Aliran DFD F4
-            </span>
-            <span className="text-xs font-semibold text-[#475569]">
-              {bids.length} Proposal Mahasiswa
-            </span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-bold text-[#0F172A] mt-1">
-            Daftar Proposal Mahasiswa Masuk
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#0F9D6E]">
+            Daftar Proposal Masuk
+          </span>
+          <h2 className="font-editorial text-[26px] text-[#141416]">
+            Penawaran Mahasiswa ({bids.length})
           </h2>
         </div>
-        <span className="text-xs text-[#475569] font-medium">
-          Perlindungan Escrow Otomatis Aktif
+        <span className="text-[11.5px] px-3 py-1 rounded-full bg-[#E6F7F1] text-[#0F9D6E] font-semibold">
+          Escrow Ready
         </span>
       </div>
 
       {bids.length === 0 ? (
-        <div className="p-8 text-center rounded-[18px] bg-white/50 border border-slate-200/60 flex flex-col items-center gap-2">
-          <p className="text-sm font-semibold text-[#0F172A]">Belum ada proposal penawaran</p>
-          <p className="text-xs text-[#475569]">
-            Mahasiswa terverifikasi belum mengajukan penawaran pada proyek ini.
-          </p>
+        <div className="neu-inset rounded-2xl p-6 text-center text-[13.5px] text-[#52525B]">
+          Belum ada proposal penawaran pada proyek ini.
         </div>
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="space-y-3.5">
           {bids.map((bid) => (
             <div
               key={bid.id}
-              className="p-5 rounded-[20px] bg-white border border-[#D8DDF0] shadow-2xs flex flex-col gap-3 hover:border-[#4338CA]/40 transition-colors"
+              className="p-5 rounded-2xl bg-white border border-[#141416]/8 space-y-3"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <Avatar
                     src={bid.studentAvatar}
-                    initials={bid.studentName
-                      .split(' ')
-                      .map((n) => n[0])
-                      .join('')
-                      .slice(0, 2)}
                     alt={bid.studentName}
                     size="md"
+                    tone="emerald"
                     verified={bid.isVerifiedStudent}
                   />
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-bold text-sm text-[#0F172A]">
+                      <h3 className="font-semibold text-[14.5px] text-[#141416]">
                         {bid.studentName}
                       </h3>
-                      {bid.isVerifiedStudent && (
-                        <VerifiedBadge
-                          size="sm"
-                          label="Verified Student"
-                          campusDomain="universitaspertamina.ac.id"
-                        />
-                      )}
+                      {bid.isVerifiedStudent && <VerifiedBadge size="sm" />}
                     </div>
-                    <p className="text-xs text-[#475569]">
-                      {bid.campusName} · Diajukan {bid.createdAt}
+                    <p className="text-[12px] text-[#78716C]">
+                      {bid.campusName}
                     </p>
                   </div>
                 </div>
 
-                <div className="text-left sm:text-right">
-                  <p className="text-lg font-bold text-[#4338CA]">
-                    Rp{bid.bidAmount.toLocaleString('id-ID')}
+                <div className="sm:text-right">
+                  <p className="text-[17px] font-bold text-[#141416] tabular-nums">
+                    Rp {bid.bidAmount.toLocaleString('id-ID')}
                   </p>
-                  <p className="text-xs text-[#475569]">
-                    Estimasi pengerjaan: {bid.estimatedDays} hari
+                  <p className="text-[12px] text-[#78716C]">
+                    Estimasi {bid.estimatedDays} hari
                   </p>
                 </div>
               </div>
 
-              <p className="text-xs sm:text-sm text-[#334155] leading-relaxed bg-[#F8FAFC] p-3.5 rounded-[14px] border border-slate-100">
+              <p className="text-[13.5px] text-[#52525B] leading-relaxed bg-[#F7F6F2] p-3.5 rounded-xl">
                 {bid.proposalMessage}
               </p>
 
               {bid.attachmentUrl && (
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#4338CA]">
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
-                  </svg>
-                  <span>Lampiran: {bid.attachmentUrl.split('/').pop()}</span>
-                </div>
+                <a
+                  href={bid.attachmentUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block text-[12px] font-semibold text-[#0F9D6E] hover:underline"
+                >
+                  Lampiran Portofolio: {bid.attachmentUrl}
+                </a>
               )}
 
-              {/* Interaksi CRUD Bid (Update & Delete) */}
-              <BidCardActions bid={bid} projectId={bid.projectId || projectId || ''} />
+              <BidCardActions
+                bid={bid}
+                projectId={bid.projectId || projectId || ''}
+              />
             </div>
           ))}
         </div>
       )}
-    </GlassCard>
+    </section>
   );
 };
 

@@ -1,17 +1,24 @@
 import type { Metadata, Viewport } from 'next';
 import '@/styles/globals.css';
-import { Google_Sans } from 'next/font/google';
+import { Inter, Instrument_Serif } from 'next/font/google';
 import { Suspense } from 'react';
 import { Navbar } from '@/components/layout/Navbar';
 import { MobileNav } from '@/components/layout/MobileNav';
 import { Footer } from '@/components/layout/Footer';
 import { RoleProvider } from '@/contexts/RoleContext';
 
-const googleSans = Google_Sans({
+const inter = Inter({
   subsets: ['latin'],
-  variable: '--font-main',
+  variable: '--font-inter',
   display: 'swap',
-  adjustFontFallback: false,
+});
+
+const instrumentSerif = Instrument_Serif({
+  weight: '400',
+  style: ['normal', 'italic'],
+  subsets: ['latin'],
+  variable: '--font-editorial',
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
@@ -32,7 +39,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#4338ca',
+  themeColor: '#141416',
 };
 
 interface RootLayoutProps {
@@ -48,18 +55,18 @@ interface RootLayoutProps {
  */
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
-    <html lang="id" className={`scroll-smooth ${googleSans.variable}`} >
-      <body className="min-h-screen flex flex-col bg-[var(--color-background)] text-[var(--color-text-primary)] antialiased selection:bg-[var(--color-primary)] selection:text-white">
+    <html lang="id" className={`scroll-smooth ${inter.variable} ${instrumentSerif.variable}`}>
+      <body className="min-h-screen flex flex-col bg-[var(--color-background)] text-[var(--color-text-primary)] antialiased selection:bg-[var(--color-primary)] selection:text-[var(--color-text-inverse)]">
         {/* Link Aksesibilitas Langsung ke Konten Utama (WCAG 2.2 AA) */}
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 z-50 px-4 py-2 bg-[var(--color-primary)] text-white font-semibold rounded-[var(--radius-md)] shadow-lg"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 z-50 px-4 py-2 bg-[var(--color-primary)] text-[var(--color-text-inverse)] font-semibold rounded-[var(--radius-pill)] shadow-lg"
         >
           Lompat ke konten utama
         </a>
 
         <RoleProvider>
-          {/* 1. Navbar Navigation Bar (Floating Glassmorphism Header) */}
+          {/* 1. Navbar Navigation Bar (Floating Pill Header) */}
           <Navbar />
 
           {/* 2. Main Active Page Content Container */}

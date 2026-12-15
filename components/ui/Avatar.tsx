@@ -3,78 +3,93 @@
 import React, { useState } from 'react';
 
 export type AvatarSize = 'sm' | 'md' | 'lg' | 'xl';
+export type AvatarTone = 'obsidian' | 'emerald' | 'stone';
 
 export interface AvatarProps {
-  /** Inisial pengguna jika foto tidak tersedia (misal: "NP", "RA") */
+  /** Inisial pengguna jika foto tidak tersedia (misal: "AP", "RP") */
   initials?: string;
   /** URL foto avatar pengguna */
   src?: string;
   /** Teks alternatif untuk pembaca layar (screen reader) */
   alt?: string;
-  /** Ukuran avatar: sm (32px), md (44px), lg (48px), xl (64px) */
+  /** Ukuran avatar: sm (32px), md (36px–44px), lg (48px), xl (64px) */
   size?: AvatarSize;
-  /** Apakah mahasiswa telah terverifikasi kampus (menampilkan badge centang hijau) */
+  /** Skema warna latar inisial: obsidian (#141416), emerald (#E6F7F1), stone (#EFECE6) */
+  tone?: AvatarTone;
+  /** Apakah mahasiswa telah terverifikasi kampus (.ac.id) */
   verified?: boolean;
   /** Kelas Tailwind tambahan */
   className?: string;
 }
 
-const sizeStyles: Record<AvatarSize, { container: string; text: string; badge: string; icon: string }> = {
+const sizeStyles: Record<
+  AvatarSize,
+  { container: string; text: string; badge: string; icon: string }
+> = {
   sm: {
     container: 'w-8 h-8',
-    text: 'text-xs',
-    badge: 'w-2.5 h-2.5 right-0 bottom-0 border-[1.5px]',
-    icon: 'w-1.5 h-1.5',
+    text: 'text-[11.5px]',
+    badge: 'w-3.5 h-3.5 -right-0.5 -bottom-0.5 ring-[1.5px]',
+    icon: 'w-2 h-2',
   },
   md: {
-    container: 'w-11 h-11',
-    text: 'text-sm',
-    badge: 'w-3.5 h-3.5 right-0 bottom-0 border-2',
-    icon: 'w-2 h-2',
+    container: 'w-10 h-10',
+    text: 'text-[12.5px]',
+    badge: 'w-4 h-4 -right-0.5 -bottom-0.5 ring-2',
+    icon: 'w-2.5 h-2.5',
   },
   lg: {
     container: 'w-12 h-12',
-    text: 'text-base',
-    badge: 'w-4 h-4 right-0 bottom-0 border-2',
+    text: 'text-[14px]',
+    badge: 'w-4.5 h-4.5 right-0 bottom-0 ring-2',
     icon: 'w-2.5 h-2.5',
   },
   xl: {
     container: 'w-16 h-16',
-    text: 'text-[22px]',
-    badge: 'w-5 h-5 right-0.5 bottom-0.5 border-2',
+    text: 'text-[20px]',
+    badge: 'w-5 h-5 right-0 bottom-0 ring-2',
     icon: 'w-3 h-3',
   },
 };
 
+const toneStyles: Record<AvatarTone, string> = {
+  obsidian: 'bg-[#141416] text-[#F7F6F2] border border-[#141416]/10',
+  emerald: 'bg-[#E6F7F1] text-[#0F9D6E] border border-[#0F9D6E]/15',
+  stone: 'bg-[#EFECE6] text-[#141416] border border-[#141416]/10',
+};
+
 /**
- * Avatar Component
+ * Avatar Component — Warm Editorial Soft-Neumorphism Design System
  *
- * Komponen avatar terstandarisasi untuk mahasiswa dan klien:
+ * Komponen avatar terstandarisasi untuk mahasiswa, klien, dan admin:
  * - Menampilkan gambar (`src`) dengan fallback otomatis ke inisial nama.
- * - Kontras rasio WCAG AA (#4338CA pada #E1DEFB).
- * - Indikator status verifikasi terintegrasi di pojok kanan bawah.
+ * - Menggunakan kontras tinggi Obsidian (#141416 / #F7F6F2) atau Emerald (#E6F7F1 / #0F9D6E).
+ * - Indikator status Mahasiswa Terverifikasi (.ac.id) dengan lencana Emerald (#0F9D6E).
  */
 export const Avatar: React.FC<AvatarProps> = ({
   initials,
   src,
   alt = 'Avatar Pengguna',
   size = 'md',
+  tone = 'obsidian',
   verified = false,
   className = '',
 }) => {
   const [imageError, setImageError] = useState(false);
   const selectedSize = sizeStyles[size] || sizeStyles.md;
+  const selectedTone = toneStyles[tone] || toneStyles.obsidian;
 
   const displayInitials = initials
     ? initials.trim().slice(0, 2).toUpperCase()
     : alt
     ? alt
-        .split(' ')
+        .trim()
+        .split(/\s+/)
         .map((w) => w[0])
         .slice(0, 2)
         .join('')
         .toUpperCase()
-    : 'U';
+    : 'ST';
 
   const shouldRenderImage = Boolean(src && !imageError);
 
@@ -83,27 +98,28 @@ export const Avatar: React.FC<AvatarProps> = ({
       className={`relative inline-flex shrink-0 items-center justify-center rounded-full select-none ${selectedSize.container} ${className}`}
     >
       {shouldRenderImage ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
         <img
           src={src}
           alt={alt}
           onError={() => setImageError(true)}
-          className="h-full w-full rounded-full object-cover border border-white"
+          className="h-full w-full rounded-full object-cover border border-[#141416]/10 shadow-xs"
         />
       ) : (
         <div
           aria-label={alt}
-          className={`flex h-full w-full items-center justify-center rounded-full bg-[#E1DEFB] border border-white font-semibold text-[#4338CA] tracking-tight ${selectedSize.text}`}
+          className={`flex h-full w-full items-center justify-center rounded-full font-bold tracking-tight ${selectedTone} ${selectedSize.text}`}
         >
           {displayInitials}
         </div>
       )}
 
-      {/* Indikator Verifikasi Kampus (Centang Hijau) */}
+      {/* Indikator Verifikasi Mahasiswa (.ac.id) */}
       {verified && (
         <span
-          title="Mahasiswa Terverifikasi"
+          title="Mahasiswa Terverifikasi .ac.id"
           aria-label="Mahasiswa Terverifikasi"
-          className={`absolute flex items-center justify-center rounded-full bg-[#10B981] border-white text-white shadow-xs ${selectedSize.badge}`}
+          className={`absolute flex items-center justify-center rounded-full bg-[#0F9D6E] text-white ring-[#FBF9F5] shadow-xs ${selectedSize.badge}`}
         >
           <svg
             className={`${selectedSize.icon} stroke-current`}

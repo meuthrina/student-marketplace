@@ -1,12 +1,19 @@
 import React from 'react';
 
-export type BadgeVariant = 'default' | 'success' | 'warning' | 'outline';
+export type BadgeVariant =
+  | 'default'
+  | 'success'
+  | 'warning'
+  | 'danger'
+  | 'dark'
+  | 'info'
+  | 'outline';
 export type BadgeSize = 'sm' | 'md';
 
 export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
-  /** Gaya visual varian badge: default (indigo), success (cyan/teal), warning (amber), outline (neutral) */
+  /** Gaya visual varian badge dalam palet Warm Soft-Neumorphism */
   variant?: BadgeVariant;
-  /** Ukuran badge: sm (kecil, 12px), md (sedang, 14px) */
+  /** Ukuran badge: sm (11.5px), md (13px) */
   size?: BadgeSize;
   /** Kustomisasi kelas Tailwind tambahan */
   className?: string;
@@ -14,21 +21,24 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 const variantStyles: Record<BadgeVariant, string> = {
-  default: 'bg-[#E8E7FC] text-[#4338CA] border border-[#4338CA]/15',
-  success: 'bg-[#CFFAFE] text-[#115E59] border border-[#0F766E]/20',
-  warning: 'bg-[#FEF3C7] text-[#78350F] border border-amber-300/40',
-  outline: 'bg-white/90 text-[#475569] border border-[#D8DDEC] shadow-2xs',
+  default: 'bg-[#EFECE6] text-[#141416] border border-[#141416]/8',
+  success: 'bg-[#E6F7F1] text-[#0F9D6E] border border-[#0F9D6E]/15',
+  warning: 'bg-[#FEF3C7] text-[#92400E] border border-[#D97706]/20',
+  danger: 'bg-[#FEE2E2] text-[#E05A47] border border-[#E05A47]/15',
+  dark: 'bg-[#141416] text-[#F7F6F2] border border-[#141416]',
+  info: 'bg-[#DBEAFE] text-[#2563EB] border border-[#2563EB]/15',
+  outline: 'bg-white/90 text-[#52525B] border border-[#141416]/10 shadow-2xs',
 };
 
 const sizeStyles: Record<BadgeSize, string> = {
-  sm: 'px-2.5 py-1 text-xs gap-1.5',
-  md: 'px-3.5 py-1.5 text-sm gap-2',
+  sm: 'px-2.5 py-1 text-[11.5px] gap-1.5',
+  md: 'px-3.5 py-1.5 text-[13px] gap-2',
 };
 
 /**
- * Generic Badge Component
+ * Generic Badge Component — Warm Editorial Soft-Neumorphism Design System
  *
- * Komponen lencana generik serbaguna untuk tag kategori, status, dan label singkat.
+ * Komponen lencana generik untuk kategori jasa/proyek, status Escrow, dan label singkat.
  */
 export const Badge: React.FC<BadgeProps> = ({
   variant = 'default',
@@ -40,7 +50,7 @@ export const Badge: React.FC<BadgeProps> = ({
   return (
     <span
       role="status"
-      className={`inline-flex max-w-full min-w-0 items-center font-medium rounded-full transition-colors select-none ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
+      className={`inline-flex max-w-full min-w-0 items-center font-semibold rounded-full transition-colors select-none ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
       {...props}
     >
       <span className="truncate">{children}</span>

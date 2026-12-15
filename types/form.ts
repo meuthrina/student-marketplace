@@ -8,6 +8,7 @@ export interface FormActionState<T = unknown> {
   galat?: Record<string, string[] | undefined>;
   data?: T;
   nilai?: Record<string, string>;
+  vaultReceiptHash?: string;
 }
 
 export type StatusForm<T = unknown> = FormActionState<T>;

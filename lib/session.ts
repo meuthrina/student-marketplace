@@ -1,13 +1,20 @@
 import "server-only";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import type { AcademicStatus, UnifiedAccountType } from "@/types";
 
 /**
- * MODUL PENGELOLAAN SESI & COOKIE KEAMANAN TINGGI (PEKAN 5 PAW)
- * 
+ * MODUL PENGELOLAAN SESI & COOKIE KEAMANAN TINGGI (PEKAN 5 PAW — UNIFIED ACCOUNT v0.3)
+ *
  * Mengimplementasikan pola Session Tanpa Status (Stateless Signed Cookie / JWT)
  * menggunakan kriptografi algoritma HS256 dengan secret key terlindungi.
  * Penanda 'server-only' mencegah modul bocor atau terimpor ke Client Component.
+ *
+ * Mendukung status akun terpadu Studance:
+ * - Guest (null)
+ * - User Umum (`role: "CLIENT"`, `isVerifiedStudent: false`)
+ * - Mahasiswa Terverifikasi (`role: "STUDENT"`, `isVerifiedStudent: true`, `academicStatus: "aktif" | "sibuk"`)
+ * - Administrator (`role: "ADMIN"`, `isAdmin: true`)
  */
 
 export interface SessionUser {
@@ -16,7 +23,18 @@ export interface SessionUser {
   email: string;
   role: "STUDENT" | "CLIENT" | "ADMIN";
   campusName?: string;
+  major?: string;
+  nim?: string;
   isVerifiedStudent?: boolean;
+  isAdmin?: boolean;
+  academicStatus?: AcademicStatus;
+}
+
+export function resolveAccountType(user: SessionUser | null): UnifiedAccountType {
+  if (!user) return "guest";
+  if (user.isAdmin || user.role === "ADMIN") return "admin";
+  if (user.isVerifiedStudent) return "mahasiswa";
+  return "user";
 }
 
 const COOKIE_NAME = "sesi";
@@ -34,24 +52,27 @@ function dapatkanKunciRahasia(): Uint8Array {
 
 /**
  * Membuat token JWT sesi bertanda tangan dan menyimpannya ke cookie HttpOnly yang aman
- * 
- * Atribut Keamanan Cookie:
- * - httpOnly: Mencegah eksfiltrasi token melalui serangan XSS / JavaScript client-side
- * - secure: Memastikan cookie hanya ditransmisikan melalui kanal HTTPS terenkripsi di lingkungan produksi
- * - sameSite: "lax" Memberikan proteksi standar terhadap serangan Cross-Site Request Forgery (CSRF)
- * - path: "/" Berlaku untuk seluruh rute aplikasi
- * - maxAge: 8 jam (28800 detik) sesuai kebijakan sesi aman
  */
 export async function buatSession(user: SessionUser): Promise<void> {
   const kunci = dapatkanKunciRahasia();
+  const isAdmin = Boolean(user.isAdmin || user.role === "ADMIN");
+  const isVerifiedStudent = Boolean(
+    !isAdmin && (user.isVerifiedStudent ?? user.role === "STUDENT")
+  );
+  const academicStatus: AcademicStatus =
+    user.academicStatus === "sibuk" ? "sibuk" : "aktif";
 
   const token = await new SignJWT({
     id: user.id,
     nama: user.nama,
     email: user.email,
-    role: user.role,
+    role: isAdmin ? "ADMIN" : isVerifiedStudent ? "STUDENT" : user.role,
     campusName: user.campusName,
-    isVerifiedStudent: user.isVerifiedStudent,
+    major: user.major,
+    nim: user.nim,
+    isVerifiedStudent,
+    isAdmin,
+    academicStatus,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -71,8 +92,6 @@ export async function buatSession(user: SessionUser): Promise<void> {
 /**
  * Membaca cookie sesi, memverifikasi tanda tangan digital HS256,
  * serta memastikan integritas dan masa berlaku payload.
- * 
- * @returns Objek SessionUser jika valid, atau null bila cookie tidak ada atau token rusak / kadaluwarsa
  */
 export async function bacaSession(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
@@ -93,7 +112,20 @@ export async function bacaSession(): Promise<SessionUser | null> {
     const validRoles: Array<SessionUser["role"]> = ["STUDENT", "CLIENT", "ADMIN"];
     const role = validRoles.includes(payload.role as SessionUser["role"])
       ? (payload.role as SessionUser["role"])
-      : "STUDENT";
+      : "CLIENT";
+
+    const isAdmin =
+      typeof payload.isAdmin === "boolean"
+        ? payload.isAdmin
+        : role === "ADMIN";
+
+    const isVerifiedStudent =
+      typeof payload.isVerifiedStudent === "boolean"
+        ? payload.isVerifiedStudent
+        : !isAdmin && role === "STUDENT";
+
+    const academicStatus: AcademicStatus =
+      payload.academicStatus === "sibuk" ? "sibuk" : "aktif";
 
     return {
       id: String(payload.id),
@@ -101,15 +133,34 @@ export async function bacaSession(): Promise<SessionUser | null> {
       email: String(payload.email),
       role,
       campusName: payload.campusName ? String(payload.campusName) : undefined,
-      isVerifiedStudent:
-        typeof payload.isVerifiedStudent === "boolean"
-          ? payload.isVerifiedStudent
-          : undefined,
+      major: payload.major ? String(payload.major) : undefined,
+      nim: payload.nim ? String(payload.nim) : undefined,
+      isVerifiedStudent,
+      isAdmin,
+      academicStatus,
     };
   } catch {
     // Verifikasi gagal (token rusak, dimanipulasi, atau kedaluwarsa)
     return null;
   }
+}
+
+/**
+ * Memperbarui sebagian atribut pada sesi pengguna aktif (misal: toggle status akademik aktif/sibuk atau aktivasi verifikasi mahasiswa)
+ */
+export async function perbaruiSession(
+  patch: Partial<Omit<SessionUser, "id" | "email">>
+): Promise<SessionUser | null> {
+  const current = await bacaSession();
+  if (!current) return null;
+
+  const updated: SessionUser = {
+    ...current,
+    ...patch,
+  };
+
+  await buatSession(updated);
+  return updated;
 }
 
 /**
@@ -119,4 +170,3 @@ export async function hapusSession(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(COOKIE_NAME);
 }
-

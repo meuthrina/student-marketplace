@@ -14,31 +14,31 @@ export default function GalatKatalogProyek({
   }, [error]);
 
   return (
-    <main className="w-full min-h-[70vh] bg-[#F0F1FB] py-12 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
+    <div className="w-full min-h-[65vh] py-12 px-4 sm:px-6 flex items-center justify-center">
       <div
         role="alert"
-        className="w-full max-w-md rounded-[24px] border border-rose-200 bg-white/90 p-8 text-center shadow-sm"
+        className="w-full max-w-md neu-surface rounded-[28px] p-8 text-center"
       >
         <div
           aria-hidden="true"
-          className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-lg font-bold text-rose-600"
+          className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[#FEE2E2] text-lg font-bold text-[#E05A47]"
         >
           !
         </div>
-        <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">
+        <h1 className="font-editorial text-[30px] leading-tight text-[#141416]">
           Katalog proyek gagal dimuat
         </h1>
-        <p className="mt-2 text-sm text-[#475569]">
+        <p className="mt-2 text-[14px] text-[#52525B]">
           Periksa koneksi Anda, lalu coba lagi.
         </p>
         <button
           type="button"
           onClick={() => retry()}
-          className="mt-6 inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#4338CA] px-6 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#3730A3]"
+          className="mt-6 inline-flex items-center justify-center rounded-full bg-[#141416] px-6 py-3 text-[13.5px] font-semibold text-[#F7F6F2] transition-colors hover:bg-[#27272A]"
         >
           Coba lagi
         </button>
       </div>
-    </main>
+    </div>
   );
 }

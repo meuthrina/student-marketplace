@@ -1,131 +1,123 @@
 import React from 'react';
 import Link from 'next/link';
+import { Star, Clock, BadgeCheck } from 'lucide-react';
 import { ServiceOffering } from '@/types';
-import { GlassCard } from '@/components/ui/GlassCard';
-import { Avatar } from '@/components/ui/Avatar';
-import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
+import { ServiceThumbnail } from './ServiceFolioPreview';
 
 interface ServiceCardProps {
   service: ServiceOffering;
 }
 
+function formatIDR(amount: number): string {
+  return 'Rp ' + (Number(amount) || 0).toLocaleString('id-ID');
+}
+
+function getInitials(name = ''): string {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .map((w) => w[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase() || 'ST'
+  );
+}
+
 /**
- * ServiceCard Component
+ * ServiceCard Component — Universal Cross-Major Service Card (Warm Soft-Neumorphism)
  *
- * Sesuai spesifikasi Figma Desktop (437×540px) & Design System:
- * - Editable portfolio interface: mockup window 389x180px, bg #E9E7FC, rounded-16px
- * - Creator: Avatar modular, Nadia Putri, VerifiedBadge terstandarisasi
- * - Title: Inter 500 18px / lh 25px text #0F172A
- * - Description: Inter 400 14px / lh 21px text #475569
- * - Reviews: star icon + "4.9/5.0 · 12 ulasan"
- * - Price: "Mulai Rp350.000" (18px/600 text #0F172A)
- * - Action: "Lihat Jasa" (48px pill button)
+ * Menampilkan thumbnail tema hangat + bola 3D, badge cakupan & status sibuk,
+ * judul, deskripsi ringkas, rating + durasi, identitas mahasiswa + prodi/kampus,
+ * serta harga penuh Rupiah (`tabular-nums`).
  */
 export const ServiceCard: React.FC<ServiceCardProps> = ({ service }) => {
+  const isBusy = service.academicStatus === 'sibuk';
+  const durationText =
+    service.durationLabel || `${service.durationDays} hari`;
+  const scopeText = service.scopeLabel || 'Terbuka Umum';
+
   return (
-    <GlassCard
-      as="article"
-      hoverEffect={true}
-      className="w-full bg-white p-6 flex flex-col justify-between gap-4"
+    <Link
+      href={`/cari-jasa/${service.id}`}
+      className="neu-card rounded-[26px] p-4 flex flex-col justify-between gap-4 group focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#141416]"
     >
-      <div className="flex flex-col gap-4">
-        {/* 1. Editable Portfolio Interface Mockup Banner */}
-        <div className="w-full h-[180px] rounded-[16px] bg-[#E8E7FC] p-3 flex flex-col gap-2 overflow-hidden select-none border border-[#D8DDEC]/60">
-          {/* Browser Chrome Header */}
-          <div className="flex items-center gap-1.5 px-1">
-            <span className="w-2 h-2 rounded-full bg-[#CBD5E1]" />
-            <span className="w-2 h-2 rounded-full bg-[#CBD5E1]" />
-            <span className="w-2 h-2 rounded-full bg-[#CBD5E1]" />
-            <span className="ml-2 text-xs text-[#64748B] font-mono">
-              campusweek.design / register
+      <div>
+        <div className="relative">
+          <ServiceThumbnail
+            theme={service.visualTheme || 'emerald'}
+            category={service.category}
+          />
+          <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-sm text-[11px] font-semibold text-[#141416] shadow-sm">
+            {scopeText}
+          </span>
+          {isBusy && (
+            <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-[#FEE2E2] text-[#E05A47] text-[10.5px] font-semibold">
+              🔴 Sibuk Kuliah
+            </span>
+          )}
+        </div>
+
+        <div className="mt-4 px-1">
+          <h3 className="text-[16px] font-semibold leading-snug tracking-[-0.02em] text-[#141416] group-hover:text-[#E05A47] transition-colors line-clamp-2">
+            {service.title}
+          </h3>
+          <p className="text-[13px] text-[#52525B] mt-1.5 line-clamp-2 leading-relaxed">
+            {service.description}
+          </p>
+
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#78716C]">
+            <span className="inline-flex items-center gap-1 font-semibold text-[#141416] tabular-nums">
+              <Star className="w-3.5 h-3.5 fill-[#D97706] text-[#D97706]" />
+              {(service.rating || 4.9).toFixed(1)}
+              <span className="font-normal text-[#78716C]">
+                ({service.reviewCount || 12})
+              </span>
+            </span>
+            <span>•</span>
+            <span className="inline-flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5" /> {durationText}
             </span>
           </div>
+        </div>
+      </div>
 
-          {/* Interface Canvas */}
-          <div className="flex-1 bg-white rounded-[10px] p-3 flex gap-3 shadow-xs border border-white">
-            {/* Sidebar preview */}
-            <div className="w-28 border-r border-slate-100 pr-2 flex flex-col gap-1 text-xs text-[#64748B]">
-              <span className="font-bold text-[#4338CA] text-xs flex items-center gap-0.5">
-                CAMPUS <span className="text-xs">↗</span>
+      <div className="pt-3.5 border-t border-[#141416]/8 px-1 space-y-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-full bg-[#E6F7F1] text-[#0F9D6E] flex items-center justify-center text-[11.5px] font-bold shrink-0">
+            {getInitials(service.studentName)}
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1">
+              <span className="text-[13px] font-semibold text-[#141416] truncate">
+                {service.studentName}
               </span>
-              <span className="text-[#0F172A] font-medium pt-0.5">Overview</span>
-              <span>Projects</span>
-              <span>Schedule</span>
+              {service.isVerifiedStudent && (
+                <BadgeCheck className="w-3.5 h-3.5 text-[#0F9D6E] shrink-0" />
+              )}
             </div>
-
-            {/* Main content preview */}
-            <div className="flex-1 flex flex-col justify-between">
-              <div>
-                <p className="text-xs font-bold text-[#0F172A] m-0 leading-tight">
-                  Campus Week.
-                </p>
-                <p className="text-xs text-[#64748B] m-0 line-clamp-1">
-                  Campus Week • Talks, ideas & connections
-                </p>
-              </div>
-
-              {/* Purple accent banner */}
-              <div className="w-full rounded-[6px] bg-[#4338CA] p-2 text-white">
-                <p className="text-xs font-semibold m-0 leading-tight">Campus Week</p>
-                <p className="text-xs opacity-90 m-0">24 OKTOBER 2026</p>
-              </div>
-            </div>
+            <span className="text-[11.5px] text-[#78716C] block truncate">
+              {service.major ? `${service.major} • ` : ''}
+              {service.campusName}
+            </span>
           </div>
         </div>
 
-        {/* 2. Creator Identity */}
-        <div className="flex items-center gap-3">
-          <Avatar
-            initials="NP"
-            alt={service.studentName || 'Nadia Putri'}
-            size="md"
-          />
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <p className="text-sm font-medium leading-[21px] text-[#0F172A] truncate m-0">
-              {service.studentName || 'Nadia Putri'}
-            </p>
-            <div className="flex items-center">
-              <VerifiedBadge size="sm" label="Verified Student" />
-            </div>
+        <div className="flex items-end justify-between pt-2 border-t border-[#141416]/6">
+          <div>
+            <span className="text-[10.5px] text-[#78716C] block">
+              Mulai dari
+            </span>
+            <span className="text-[15.5px] font-bold text-[#141416] tabular-nums">
+              {formatIDR(service.price)}
+            </span>
           </div>
-        </div>
-
-        {/* 3. Service Title */}
-        <h3 className="text-lg font-medium leading-[25px] text-[#0F172A] line-clamp-1 m-0">
-          {service.title}
-        </h3>
-
-        {/* 4. Description */}
-        <p className="text-sm font-normal leading-[21px] text-[#475569] line-clamp-2 m-0">
-          {service.description}
-        </p>
-
-        {/* 5. Rating & Reviews */}
-        <div className="flex items-center gap-1.5 text-sm text-[#0F172A]">
-          <span className="text-[#F59E0B]">★</span>
-          <span className="font-medium">
-            {(service.rating || 4.9).toFixed(1)}/5.0 · {service.reviewCount || 12} ulasan
-          </span>
-        </div>
-
-        {/* 6. Starting Price */}
-        <div className="flex flex-col">
-          <span className="text-lg font-semibold leading-[27px] text-[#0F172A]">
-            Mulai Rp{service.price.toLocaleString('id-ID')}
+          <span className="text-[12.5px] font-semibold text-[#141416] group-hover:translate-x-0.5 transition-transform">
+            Lihat detail →
           </span>
         </div>
       </div>
-
-      {/* 7. Action CTA */}
-      <div className="pt-2">
-        <Link
-          href={`/services/${service.id}`}
-          className="w-full h-12 inline-flex items-center justify-center rounded-full bg-white border border-slate-200 text-sm font-semibold text-[#0F172A] hover:bg-slate-50 transition-colors shadow-sm text-center"
-        >
-          Lihat Jasa
-        </Link>
-      </div>
-    </GlassCard>
+    </Link>
   );
 };
 

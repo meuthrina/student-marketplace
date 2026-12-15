@@ -4,7 +4,7 @@ export default function ProjectsLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="w-full min-h-screen bg-[#F0F1FB]">
+    <div className="w-full min-h-screen bg-[#F7F6F2]">
       {/* Persistent Shell untuk seluruh sub-segmen projects */}
       {children}
     </div>

@@ -1,49 +1,31 @@
 'use client';
 
 import React from 'react';
-import { Role } from '@/types';
+import { Menu, X } from 'lucide-react';
 
 export interface NavbarMobileActionsProps {
-  activeRole: Role;
-  onRoleToggle: () => void;
+  isOpen: boolean;
+  onToggle: () => void;
 }
 
+/**
+ * NavbarMobileActions — Tombol Hamburger Drawer Mobile/Tablet (< lg)
+ * Tidak lagi memuat toggle Buyer/Seller atau pill terpisah.
+ */
 export const NavbarMobileActions: React.FC<NavbarMobileActionsProps> = ({
-  activeRole,
-  onRoleToggle,
+  isOpen,
+  onToggle,
 }) => {
   return (
-    <div className="flex sm:hidden items-center gap-1.5">
-      <button
-        type="button"
-        onClick={onRoleToggle}
-        className="min-h-[38px] px-2.5 py-1 text-[11px] font-bold rounded-full bg-[#E8E7FC] text-[#4338CA] hover:bg-[#D8DDEC] transition-colors flex items-center gap-1 cursor-pointer"
-        aria-label={`Beralih ke mode ${activeRole === 'STUDENT' ? 'Klien' : 'Freelancer'}`}
-      >
-        <span>{activeRole === 'STUDENT' ? '🎓 Freelancer' : '💼 Klien'}</span>
-      </button>
-
-      <button
-        type="button"
-        aria-label="Notifikasi"
-        className="flex h-10 w-10 min-h-[38px] min-w-[38px] items-center justify-center rounded-full hover:bg-[#E8E7FC] transition-colors"
-      >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="#4338CA"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-        </svg>
-      </button>
-    </div>
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={isOpen ? 'Tutup Menu Navigasi' : 'Buka Menu Navigasi'}
+      aria-expanded={isOpen}
+      className="lg:hidden w-9 h-9 rounded-full hover:bg-[#EFECE6] flex items-center justify-center text-[#141416] transition-colors shrink-0"
+    >
+      {isOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+    </button>
   );
 };
 

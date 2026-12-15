@@ -2,11 +2,27 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { randomBytes } from "node:crypto";
 import { skemaPenawaran, formatZodErrors } from "@/lib/skema";
 import { bacaSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
+import { sealProposal } from "@/lib/crypto/proposal-vault";
+import { calculateDocumentHash } from "@/lib/crypto/document-signer";
+import { loadMasterKey } from "@/lib/crypto/key-manager";
 import type { StatusForm } from "@/types/form";
+
+let ephemeralDevMasterKey: Buffer | null = null;
+
+function resolveVaultMasterKey(): Buffer {
+  try {
+    return loadMasterKey();
+  } catch {
+    // Fallback CSPRNG 256-bit memori proses apabila berkas ~/.studance/master.key belum dibuat pada mesin uji
+    ephemeralDevMasterKey ??= randomBytes(32);
+    return ephemeralDevMasterKey;
+  }
+}
 
 /**
  * Server Action: Pengajuan Proposal Penawaran (Bidding) Mahasiswa (Pekan 6 PAW)
@@ -53,7 +69,29 @@ export async function kirimPenawaran(
     };
   }
 
-  // 4. Jalankan Transaksi Atomik (Bid.create + Project.bidsCount increment)
+  // 4. Segel Proposal secara Kriptografis via Sealed Proposal Vault (AES-256-GCM + HKDF + SHA-256)
+  let vaultReceiptHash = "";
+  try {
+    const masterKey = resolveVaultMasterKey();
+    const sealedPacket = sealProposal(masterKey, {
+      studentId: sesi.id,
+      proyekId: hasil.data.proyekId,
+      nominalPenawaran: hasil.data.nominalPenawaran,
+      durasiHari: hasil.data.durasiHari,
+      pesanProposal: hasil.data.pesanProposal,
+    });
+    const digest = calculateDocumentHash(sealedPacket);
+    vaultReceiptHash = `sha256:${digest}`;
+  } catch (cryptoErr) {
+    console.error("Gagal menyegel proposal di Proposal Vault:", cryptoErr);
+    return {
+      success: false,
+      pesan: "Gagal memproses penyegelan kriptografis Proposal Vault.",
+      nilai,
+    };
+  }
+
+  // 5. Jalankan Transaksi Atomik (Bid.create + Project.bidsCount increment)
   try {
     await prisma.$transaction([
       prisma.bid.create({
@@ -100,14 +138,17 @@ export async function kirimPenawaran(
     };
   }
 
-  // 5. Revalidasi Cache Halaman Terkait
+  // 6. Revalidasi Cache Halaman Terkait
   revalidatePath(`/projects/${hasil.data.proyekId}`);
+  revalidatePath(`/cari-proyek/${hasil.data.proyekId}`);
   revalidatePath("/projects");
+  revalidatePath("/cari-proyek");
 
-  // 6. Kembalikan Status Berhasil
+  // 7. Kembalikan Status Berhasil beserta tanda terima SHA-256 Proposal Vault
   return {
     success: true,
-    pesan: "Proposal penawaran berhasil disimpan ke basis data!",
+    pesan: "Proposal penawaran berhasil disegel di Vault & disimpan ke basis data!",
+    vaultReceiptHash,
   };
 }
 
@@ -205,7 +246,9 @@ export async function ubahPenawaran(
 
   // 5. Revalidasi Cache Halaman
   revalidatePath(`/projects/${hasil.data.proyekId}`);
+  revalidatePath(`/cari-proyek/${hasil.data.proyekId}`);
   revalidatePath("/projects");
+  revalidatePath("/cari-proyek");
 
   // 6. Kembalikan Status Berhasil
   return {
@@ -256,7 +299,9 @@ export async function batalkanPenawaran(
   }
 
   revalidatePath(`/projects/${projectId}`);
+  revalidatePath(`/cari-proyek/${projectId}`);
   revalidatePath("/projects");
+  revalidatePath("/cari-proyek");
 
   return {
     success: true,
@@ -291,7 +336,9 @@ export async function hapusProyek(id: string): Promise<void> {
 
   // Revalidasi cache rute sebelum pengalihan
   revalidatePath("/projects");
+  revalidatePath("/cari-proyek");
   revalidatePath("/client/dashboard");
+  revalidatePath("/proyek-saya");
 
   // PENTING (Modul 7): redirect() dipanggil di luar blok try/catch
   redirect("/projects");
