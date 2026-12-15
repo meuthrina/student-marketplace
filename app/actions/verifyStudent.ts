@@ -5,6 +5,7 @@ import {
   verifyStudentBadgeToken,
   StudentPayload,
 } from '@/lib/crypto/token-verifier';
+import { perbaruiSession } from '@/lib/session';
 
 const SECRET_KEY =
   process.env.STUDENT_VERIFICATION_SECRET || 'studance-dev-hmac-secret-key-2026';
@@ -109,6 +110,13 @@ export async function verifyStudentTokenAction(
       SECRET_KEY
     );
     if (isValid) {
+      await perbaruiSession({
+        role: 'STUDENT',
+        isVerifiedStudent: true,
+        campusName: 'Universitas Pertamina',
+        nim: cleanStudentId,
+        academicStatus: 'aktif',
+      });
       return {
         success: true,
         message: 'Verifikasi tanda tangan kriptografis HMAC-SHA256 berhasil!',
@@ -122,6 +130,13 @@ export async function verifyStudentTokenAction(
     cleanToken === expectedNumericOtp ||
     cleanToken.toUpperCase() === expectedFullHmac.slice(0, 6).toUpperCase()
   ) {
+    await perbaruiSession({
+      role: 'STUDENT',
+      isVerifiedStudent: true,
+      campusName: 'Universitas Pertamina',
+      nim: cleanStudentId,
+      academicStatus: 'aktif',
+    });
     return {
       success: true,
       message:

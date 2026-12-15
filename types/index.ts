@@ -1,7 +1,17 @@
 /**
- * Peran Pengguna pada Sistem (Supporting RBAC & Context Switcher)
+ * Peran Pengguna pada Sistem (Supporting Unified Account & RBAC)
  */
 export type Role = 'STUDENT' | 'CLIENT' | 'ADMIN';
+
+/**
+ * Status Ketersediaan Akademik Mahasiswa Terverifikasi
+ */
+export type AcademicStatus = 'aktif' | 'sibuk';
+
+/**
+ * Tipe Akun Terpadu Studance (Unified Account State)
+ */
+export type UnifiedAccountType = 'guest' | 'user' | 'mahasiswa' | 'admin';
 
 /**
  * Cakupan Akses Proyek (Public vs Campus-Restricted)
@@ -27,6 +37,8 @@ export interface User {
   email: string;
   activeRole: Role;
   isVerifiedStudent: boolean;
+  isAdmin?: boolean;
+  academicStatus?: AcademicStatus;
   campusName?: string;
   campusDomain?: string; // misal: "student.universitaspertamina.ac.id"
   studentId?: string; 
@@ -69,15 +81,24 @@ export interface ServiceOffering {
   title: string;
   description: string;
   category: string;
-  price: number;         // Patokan harga awal (IDR)
+  price: number;         // Patokan harga Basic (IDR)
+  plusPrice?: number;    // Patokan harga Plus / Prioritas (IDR)
   durationDays: number;  // Estimasi durasi pengerjaan
+  durationLabel?: string;
+  scopeLabel?: string;
+  visualTheme?: 'emerald' | 'terracotta' | 'ochre' | 'cobalt';
+  deliverables?: string[];
   studentId: string;
   studentName: string;
   studentAvatar: string;
   campusName: string;
+  major?: string;
+  academicStatus?: AcademicStatus;
+  responseTime?: string;
   isVerifiedStudent: boolean;
   rating: number;        // Nilai rating (misal: 4.9)
   reviewCount: number;
+  reviews?: Array<{ author: string; rating: number; text: string }>;
   sampleImages: string[];
   createdAt: string;
 }

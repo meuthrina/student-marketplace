@@ -14,7 +14,7 @@ export default async function KartuKurs() {
     return (
       <div
         role="status"
-        className="rounded-2xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs sm:text-sm text-amber-900 shadow-xs"
+        className="rounded-2xl border border-[#D97706]/25 bg-[#FEF3C7]/80 px-4 py-3 text-[12.5px] sm:text-[13px] text-[#92400E]"
       >
         Data kurs referensi USD/IDR belum tersedia. Katalog proyek tetap dapat digunakan.
       </div>
@@ -26,14 +26,14 @@ export default async function KartuKurs() {
   }).format(kurs.kursIdr);
 
   return (
-    <div className="rounded-2xl border border-[#D8DDEC] bg-white/80 px-4 py-3 text-xs sm:text-sm text-[#334155] shadow-xs flex flex-wrap items-center justify-between gap-2">
+    <div className="neu-surface rounded-2xl px-4 py-2.5 text-[12.5px] sm:text-[13px] text-[#52525B] flex flex-wrap items-center justify-between gap-2">
       <p>
         Kurs referensi anggaran:{" "}
-        <strong className="font-semibold text-[#0F172A]">
+        <strong className="font-semibold text-[#141416] tabular-nums">
           1 {kurs.base} = Rp {kursTerformat}
         </strong>
       </p>
-      <p className="text-xs text-[#64748B]">
+      <p className="text-[11.5px] text-[#78716C]">
         Tanggal {kurs.tanggal} · sumber Frankfurter API
       </p>
     </div>

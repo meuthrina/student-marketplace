@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
+import { X } from 'lucide-react';
 
 export interface ServiceContactModalProps {
   isOpen: boolean;
@@ -16,23 +18,14 @@ export const ServiceContactModal: React.FC<ServiceContactModalProps> = ({
   studentName,
 }) => {
   const [inquiryMessage, setInquiryMessage] = useState('');
-  const [isSubmitted, setIsSubmitted] = useState(false);
   const [successNotice, setSuccessNotice] = useState(false);
 
   if (!isOpen) return null;
 
   const handleContactSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitted(true);
-    setTimeout(() => {
-      setIsSubmitted(false);
-      setSuccessNotice(true);
-      setTimeout(() => {
-        setSuccessNotice(false);
-        setInquiryMessage('');
-        onClose();
-      }, 1000);
-    }, 800);
+    if (!inquiryMessage.trim()) return;
+    setSuccessNotice(true);
   };
 
   return (
@@ -40,35 +33,68 @@ export const ServiceContactModal: React.FC<ServiceContactModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="contact-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#141416]/50 p-4 backdrop-blur-sm"
     >
-      <div className="w-full max-w-[440px] bg-white rounded-[24px] border border-slate-200 p-6 shadow-2xl flex flex-col gap-4">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div className="w-full max-w-[440px] neu-surface rounded-[28px] p-6 shadow-2xl space-y-4">
+        <div className="flex items-start justify-between border-b border-[#141416]/8 pb-3">
           <div>
-            <h3 id="contact-modal-title" className="text-lg font-bold text-[#0F172A]">
-              Hubungi {studentName}
+            <h3
+              id="contact-modal-title"
+              className="font-editorial text-[26px] leading-tight text-[#141416]"
+            >
+              Tanya {studentName}
             </h3>
-            <p className="text-xs text-[#475569]">{serviceTitle}</p>
+            <p className="text-[12.5px] text-[#78716C] mt-0.5 line-clamp-1">
+              {serviceTitle}
+            </p>
           </div>
           <button
             type="button"
-            onClick={onClose}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-slate-400 hover:text-slate-600 transition-colors text-lg font-bold cursor-pointer"
+            onClick={() => {
+              setSuccessNotice(false);
+              onClose();
+            }}
+            className="w-8 h-8 rounded-full hover:bg-[#EFECE6] flex items-center justify-center text-[#52525B]"
             aria-label="Tutup"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {successNotice ? (
-          <div className="p-4 rounded-[16px] bg-[#ECFDF5] border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
-            <span>✓ Pesan berhasil dikirim ke penyedia jasa!</span>
+          <div className="p-4 rounded-2xl bg-[#E6F7F1] border border-[#0F9D6E]/25 text-[#0F9D6E] text-[13px] space-y-3">
+            <p className="font-semibold">
+              ✓ Pertanyaan berhasil dikirim ke ruang diskusi penyedia jasa!
+            </p>
+            <div className="flex gap-2">
+              <Link
+                href="/chat"
+                onClick={onClose}
+                className="flex-1 py-2.5 rounded-full bg-[#141416] text-[#F7F6F2] text-[12.5px] font-semibold text-center"
+              >
+                Buka Ruang Chat
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setSuccessNotice(false);
+                  setInquiryMessage('');
+                  onClose();
+                }}
+                className="px-4 py-2.5 rounded-full bg-white text-[#141416] text-[12.5px] font-semibold"
+              >
+                Tutup
+              </button>
+            </div>
           </div>
         ) : (
-          <form onSubmit={handleContactSubmit} className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="inquiry-message" className="text-xs font-bold text-[#0F172A]">
-                Pesan atau Kebutuhan Proyek Anda <span className="text-red-500">*</span>
+          <form onSubmit={handleContactSubmit} className="space-y-3">
+            <div>
+              <label
+                htmlFor="inquiry-message"
+                className="text-[12px] font-semibold text-[#141416] block mb-1"
+              >
+                Pertanyaan seputar scope atau ketersediaan
               </label>
               <textarea
                 id="inquiry-message"
@@ -76,23 +102,22 @@ export const ServiceContactModal: React.FC<ServiceContactModalProps> = ({
                 rows={4}
                 value={inquiryMessage}
                 onChange={(e) => setInquiryMessage(e.target.value)}
-                placeholder="Ceritakan gambaran website atau desain yang ingin Anda buat..."
-                className="w-full resize-none rounded-[16px] border border-slate-200 p-3 text-xs text-[#0F172A] focus:border-[#4338CA] focus:outline-none"
+                placeholder="Tanyakan estimasi pengerjaan, format file, atau kriteria tugas..."
+                className="w-full resize-none neu-inset rounded-2xl p-3.5 text-[13.5px] text-[#141416] outline-none"
               />
             </div>
 
-            <div className="flex flex-col gap-2 pt-2">
+            <div className="flex flex-col gap-2 pt-1">
               <button
                 type="submit"
-                disabled={isSubmitted}
-                className="w-full min-h-[48px] rounded-full bg-gradient-to-r from-[#4A4EB5] to-[#6647B9] text-white font-bold text-sm flex items-center justify-center shadow-md hover:opacity-95 transition-all cursor-pointer disabled:opacity-50"
+                className="w-full py-3 rounded-full bg-[#141416] text-[#F7F6F2] font-semibold text-[13.5px] hover:bg-[#27272A] transition-colors"
               >
-                {isSubmitted ? 'Mengirim Pesan...' : 'Kirim Pesan'}
+                Kirim Pesan
               </button>
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full min-h-[44px] rounded-full bg-slate-100 text-[#475569] font-semibold text-xs flex items-center justify-center hover:bg-slate-200 transition-colors cursor-pointer"
+                className="w-full py-2.5 rounded-full bg-[#EFECE6] text-[#52525B] font-semibold text-[12.5px] hover:text-[#141416]"
               >
                 Batal
               </button>

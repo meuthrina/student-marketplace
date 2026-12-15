@@ -1,260 +1,347 @@
 'use client';
 
-import React, { useActionState } from 'react';
+import React, { useActionState, useState } from 'react';
 import Link from 'next/link';
-import { GlassCard } from '@/components/ui/GlassCard';
-import { ScopeBadge } from '@/components/ui/ScopeBadge';
+import { ShieldCheck, CheckCircle2, AlertCircle } from 'lucide-react';
+import { useRole } from '@/contexts/RoleContext';
 import { simpanProyek } from '@/app/client/projects/actions';
 
+function formatIDR(amount: number): string {
+  return 'Rp ' + (Number(amount) || 0).toLocaleString('id-ID');
+}
+
+function getDefaultFutureDate(): string {
+  const d = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  return d.toISOString().split('T')[0];
+}
+
 /**
- * CreateProjectForm Component (Client Component)
+ * CreateProjectForm — Formulir Posting Proyek Baru (Editorial Soft-Neumorphism)
  *
- * Komponen daun interaktif untuk formulir penerbitan proyek baru (Pekan 5 PAW).
- * Menggunakan React 19 `useActionState` dengan Server Action `simpanProyek`,
- * penanganan galat deklaratif Zod, dan aksesibilitas inklusif WCAG 2.2 / ARIA.
+ * Tetap terhubung penuh ke Server Action `simpanProyek` (`app/client/projects/actions.ts`),
+ * skema validasi Zod `skemaProyek` (`lib/skema.ts` — kategori `KATEGORI_PROYEK`, anggaran >= 50.000,
+ * `isCampusOnly` stringbool, `campusName`, & `tenggatWaktu` di masa depan), serta persistensi Prisma.
  */
 export function CreateProjectForm() {
+  const { isAuthenticated, sessionUser } = useRole();
   const [status, formAction, isPending] = useActionState(simpanProyek, {});
+  const [budget, setBudget] = useState<number>(
+    Number(status.nilai?.anggaran) || 500000
+  );
+  const [visType, setVisType] = useState<'umum' | 'internal'>(
+    status.nilai?.isCampusOnly === 'true' ? 'internal' : 'umum'
+  );
+  const [campusName, setCampusName] = useState<string>(
+    status.nilai?.campusName ||
+      sessionUser?.campusName ||
+      'Universitas Pertamina'
+  );
+
+  if (!isAuthenticated) {
+    return (
+      <div className="neu-surface rounded-[28px] p-10 text-center space-y-4">
+        <p className="font-editorial text-[32px] text-[#141416]">
+          Silakan masuk terlebih dahulu
+        </p>
+        <p className="text-[14px] text-[#52525B]">
+          Setiap akun Studance yang sudah masuk dapat memposting kebutuhan
+          proyek ke Bursa Proyek.
+        </p>
+        <Link
+          href="/masuk?notice=Silakan+masuk+terlebih+dahulu+untuk+memposting+proyek+baru."
+          className="inline-block px-6 py-3 rounded-full bg-[#141416] text-[#F7F6F2] text-[13.5px] font-semibold"
+        >
+          Ke Halaman Masuk
+        </Link>
+      </div>
+    );
+  }
 
   return (
-    <GlassCard className="p-6 sm:p-8 rounded-[24px] bg-white/80 border border-white flex flex-col gap-6 shadow-sm">
-      <form action={formAction} className="flex flex-col gap-5">
-        {/* Banner Notifikasi Umum (role="status") */}
-        {status.pesan && (
-          <div
-            role="status"
-            aria-live="polite"
-            className={`p-3.5 rounded-[16px] text-xs font-semibold flex items-center gap-2.5 animate-in fade-in ${
-              status.success
-                ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border border-rose-200 text-rose-700'
-            }`}
-          >
-            <svg
-              className={`w-4 h-4 shrink-0 ${status.success ? 'text-emerald-500' : 'text-rose-500'}`}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              {status.success ? (
-                <path d="M20 6L9 17l-5-5" />
-              ) : (
-                <>
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="12" y1="8" x2="12" y2="12" />
-                  <line x1="12" y1="16" x2="12.01" y2="16" />
-                </>
-              )}
-            </svg>
-            <span>{status.pesan}</span>
-          </div>
-        )}
+    <form
+      action={formAction}
+      className="neu-surface rounded-[28px] p-6 sm:p-8 space-y-5"
+    >
+      {/* Hidden fields mapped strictly to skemaProyek */}
+      <input
+        type="hidden"
+        name="isCampusOnly"
+        value={visType === 'internal' ? 'true' : 'false'}
+      />
 
-        {/* Field 1: Judul Proyek */}
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="judul" className="text-xs font-bold text-[#0F172A]">
-            Judul Proyek <span className="text-red-500">*</span>
-          </label>
-          <input
-            id="judul"
-            name="judul"
-            type="text"
-            defaultValue={status.nilai?.judul}
-            aria-invalid={Boolean(status.galat?.judul)}
-            aria-describedby={status.galat?.judul ? "galat-judul" : undefined}
-            placeholder="Misal: Pengembangan Landing Page Campus Week 2026"
-            className={`w-full px-4 py-3 rounded-[16px] bg-white border ${
-              status.galat?.judul ? 'border-red-500 ring-1 ring-red-400' : 'border-[#D8DDF0]'
-            } text-sm text-[#0F172A] focus:outline-none focus:border-[#4338CA]`}
-          />
-          {status.galat?.judul?.[0] && (
-            <p id="galat-judul" role="alert" className="text-red-500 text-xs mt-1 font-medium">
-              {status.galat.judul[0]}
-            </p>
+      {status.pesan && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`p-4 rounded-2xl text-[13px] font-semibold flex items-start gap-2.5 ${
+            status.success
+              ? 'bg-[#E6F7F1] border border-[#0F9D6E]/25 text-[#0F9D6E]'
+              : 'bg-[#FEE2E2] border border-[#E05A47]/20 text-[#E05A47]'
+          }`}
+        >
+          {status.success ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+          ) : (
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           )}
+          <div className="space-y-1">
+            <span>{status.pesan}</span>
+            {status.success && (
+              <div>
+                <Link
+                  href="/cari-proyek"
+                  className="underline font-bold text-[#141416]"
+                >
+                  Lihat di Bursa Proyek →
+                </Link>
+              </div>
+            )}
+          </div>
         </div>
+      )}
 
-        {/* Field 2: Kategori Proyek */}
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="kategori" className="text-xs font-bold text-[#0F172A]">
-            Kategori Utama <span className="text-red-500">*</span>
+      {/* Judul Proyek */}
+      <div>
+        <label
+          htmlFor="judul"
+          className="text-[12.5px] font-semibold text-[#141416] block mb-1.5"
+        >
+          Judul Proyek
+        </label>
+        <input
+          id="judul"
+          name="judul"
+          type="text"
+          required
+          defaultValue={status.nilai?.judul}
+          aria-invalid={Boolean(status.galat?.judul)}
+          placeholder="Contoh: Desain Maskot & Merchandise Dies Natalis Fakultas"
+          className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] placeholder:text-[#78716C] outline-none"
+        />
+        {status.galat?.judul?.[0] && (
+          <p role="alert" className="text-[12px] text-[#E05A47] mt-1">
+            {status.galat.judul[0]}
+          </p>
+        )}
+      </div>
+
+      {/* Kategori & Anggaran */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label
+            htmlFor="kategori"
+            className="text-[12.5px] font-semibold text-[#141416] block mb-1.5"
+          >
+            Kategori
           </label>
           <select
             id="kategori"
             name="kategori"
-            defaultValue={status.nilai?.kategori || ''}
+            required
+            defaultValue={status.nilai?.kategori || 'Academic & Tutoring'}
             aria-invalid={Boolean(status.galat?.kategori)}
-            aria-describedby={status.galat?.kategori ? "galat-kategori" : undefined}
-            className={`w-full px-4 py-3 rounded-[16px] bg-white border ${
-              status.galat?.kategori ? 'border-red-500 ring-1 ring-red-400' : 'border-[#D8DDF0]'
-            } text-sm text-[#0F172A] focus:outline-none focus:border-[#4338CA]`}
+            className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] outline-none"
           >
-            <option value="">Pilih salah satu kategori proyek</option>
-            <option value="Web Development">Pengembangan Web (Web Development)</option>
-            <option value="Mobile Apps">Aplikasi Mobile (Mobile Apps)</option>
-            <option value="UI/UX Design">Desain Antarmuka (UI/UX Design)</option>
-            <option value="Graphic Design">Desain Grafis (Graphic Design)</option>
-            <option value="Data & AI">Data & Kecerdasan Buatan (Data & AI)</option>
-            <option value="Writing & Translation">Penulisan & Terjemahan (Writing & Translation)</option>
-            <option value="Video & Audio">Video & Audio</option>
-            <option value="Academic & Tutoring">Akademik & Bimbingan (Academic & Tutoring)</option>
+            <option value="Academic & Tutoring">
+              Riset, Akademik &amp; Kuesioner
+            </option>
+            <option value="Writing & Translation">
+              Penulisan, Transkrip &amp; Proofreading
+            </option>
+            <option value="Graphic Design">Desain &amp; Kreatif Visual</option>
+            <option value="UI/UX Design">UI/UX &amp; Presentasi</option>
+            <option value="Data & AI">Data, Statistik &amp; Analisis</option>
+            <option value="Web Development">Teknologi &amp; Web</option>
+            <option value="Mobile Apps">Aplikasi Mobile</option>
+            <option value="Video & Audio">Dokumentasi, Foto &amp; Video</option>
           </select>
           {status.galat?.kategori?.[0] && (
-            <p id="galat-kategori" role="alert" className="text-red-500 text-xs mt-1 font-medium">
+            <p role="alert" className="text-[12px] text-[#E05A47] mt-1">
               {status.galat.kategori[0]}
             </p>
           )}
         </div>
 
-        {/* Field 3: Scope Eksklusif Kampus */}
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-bold text-[#0F172A]">
-            Scope Akses Kampus (DFD F3)
-          </span>
-          <div className="flex items-start gap-3 p-4 rounded-[18px] bg-slate-50/80 border border-[#D8DDF0]">
-            <input
-              type="checkbox"
-              name="isCampusOnly"
-              id="isCampusOnly"
-              defaultChecked={status.nilai?.isCampusOnly === 'on' || status.nilai?.isCampusOnly === 'true' || status.nilai?.eksklusifKampus === 'on'}
-              aria-invalid={Boolean(status.galat?.isCampusOnly || status.galat?.campusName)}
-              aria-describedby={status.galat?.isCampusOnly || status.galat?.campusName ? "galat-isCampusOnly" : undefined}
-              className="mt-1 h-4 w-4 rounded border-[#D8DDF0] text-[#4338CA] focus:ring-[#4338CA] cursor-pointer"
-            />
-            <input type="hidden" name="campusName" value="Universitas Pertamina" />
-            <div className="flex flex-col gap-1">
-              <label htmlFor="isCampusOnly" className="text-xs font-bold text-[#0F172A] cursor-pointer flex items-center gap-2">
-                🎓 Eksklusif Universitas Pertamina
-                <ScopeBadge scope="CAMPUS_SPECIFIC" targetCampus="Universitas Pertamina" size="sm" />
-              </label>
-              <p className="text-xs text-[#475569] leading-relaxed">
-                Centang opsi ini agar proyek dibatasi hanya untuk mahasiswa aktif berstatus <strong>Verified Student</strong> Universitas Pertamina. Jika tidak dicentang, proyek terbuka untuk umum (Public).
-              </p>
-            </div>
-          </div>
-          {(status.galat?.isCampusOnly?.[0] || status.galat?.campusName?.[0]) && (
-            <p id="galat-isCampusOnly" role="alert" className="text-red-500 text-xs mt-1 font-medium">
-              {status.galat.isCampusOnly?.[0] || status.galat.campusName?.[0]}
-            </p>
-          )}
-        </div>
-
-        {/* Field 4 & 5: Anggaran & Tenggat Waktu */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="anggaran" className="text-xs font-bold text-[#0F172A]">
-              Anggaran Proyek (IDR) <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="anggaran"
-              name="anggaran"
-              type="number"
-              step={10000}
-              defaultValue={status.nilai?.anggaran}
-              aria-invalid={Boolean(status.galat?.anggaran)}
-              aria-describedby={status.galat?.anggaran ? "galat-anggaran" : undefined}
-              placeholder="Minimal Rp50.000"
-              className={`w-full px-4 py-3 rounded-[16px] bg-white border ${
-                status.galat?.anggaran ? 'border-red-500 ring-1 ring-red-400' : 'border-[#D8DDF0]'
-              } text-sm text-[#0F172A] focus:outline-none focus:border-[#4338CA]`}
-            />
-            {status.galat?.anggaran?.[0] && (
-              <p id="galat-anggaran" role="alert" className="text-red-500 text-xs mt-1 font-medium">
-                {status.galat.anggaran[0]}
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="tenggatWaktu" className="text-xs font-bold text-[#0F172A]">
-              Batas Waktu Pengerjaan <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="tenggatWaktu"
-              name="tenggatWaktu"
-              type="date"
-              defaultValue={status.nilai?.tenggatWaktu}
-              aria-invalid={Boolean(status.galat?.tenggatWaktu)}
-              aria-describedby={status.galat?.tenggatWaktu ? "galat-tenggatWaktu" : undefined}
-              className={`w-full px-4 py-3 rounded-[16px] bg-white border ${
-                status.galat?.tenggatWaktu ? 'border-red-500 ring-1 ring-red-400' : 'border-[#D8DDF0]'
-              } text-sm text-[#0F172A] focus:outline-none focus:border-[#4338CA]`}
-            />
-            {status.galat?.tenggatWaktu?.[0] && (
-              <p id="galat-tenggatWaktu" role="alert" className="text-red-500 text-xs mt-1 font-medium">
-                {status.galat.tenggatWaktu[0]}
-              </p>
-            )}
-          </div>
-        </div>
-
-        {/* Field 6: Deskripsi Kebutuhan */}
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="deskripsi" className="text-xs font-bold text-[#0F172A]">
-            Deskripsi Kebutuhan & Hasil Akhir (Deliverables) <span className="text-red-500">*</span>
-          </label>
-          <textarea
-            id="deskripsi"
-            name="deskripsi"
-            rows={4}
-            defaultValue={status.nilai?.deskripsi}
-            aria-invalid={Boolean(status.galat?.deskripsi)}
-            aria-describedby={status.galat?.deskripsi ? "galat-deskripsi" : undefined}
-            placeholder="Jelaskan kebutuhan spesifikasi teknis, fitur-fitur yang diinginkan, dan deliverables yang wajib dipenuhi pelamar..."
-            className={`w-full px-4 py-3 rounded-[16px] bg-white border ${
-              status.galat?.deskripsi ? 'border-red-500 ring-1 ring-red-400' : 'border-[#D8DDF0]'
-            } text-sm text-[#0F172A] focus:outline-none focus:border-[#4338CA] resize-none`}
-          />
-          {status.galat?.deskripsi?.[0] && (
-            <p id="galat-deskripsi" role="alert" className="text-red-500 text-xs mt-1 font-medium">
-              {status.galat.deskripsi[0]}
-            </p>
-          )}
-        </div>
-
-        {/* Field 7: Tags Keahlian */}
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="keahlian" className="text-xs font-bold text-[#0F172A]">
-            Keahlian yang Dibutuhkan (Pisahkan dengan koma)
+        <div>
+          <label
+            htmlFor="anggaran"
+            className="text-[12.5px] font-semibold text-[#141416] block mb-1.5"
+          >
+            Anggaran / Budget (IDR)
           </label>
           <input
-            id="keahlian"
-            name="keahlian"
-            type="text"
-            defaultValue={status.nilai?.keahlian}
-            aria-invalid={Boolean(status.galat?.keahlian)}
-            aria-describedby={status.galat?.keahlian ? "galat-keahlian" : undefined}
-            placeholder="Contoh: React, Next.js, Figma, Python"
-            className="w-full px-4 py-3 rounded-[16px] bg-white border border-[#D8DDF0] text-sm text-[#0F172A] focus:outline-none focus:border-[#4338CA]"
+            id="anggaran"
+            name="anggaran"
+            type="number"
+            min={50000}
+            max={50000000}
+            step={25000}
+            required
+            value={budget}
+            onChange={(e) => setBudget(Number(e.target.value))}
+            aria-invalid={Boolean(status.galat?.anggaran)}
+            className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] tabular-nums outline-none"
           />
-          {status.galat?.keahlian?.[0] && (
-            <p id="galat-keahlian" role="alert" className="text-red-500 text-xs mt-1 font-medium">
-              {status.galat.keahlian[0]}
+          {status.galat?.anggaran?.[0] && (
+            <p role="alert" className="text-[12px] text-[#E05A47] mt-1">
+              {status.galat.anggaran[0]}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Deskripsi & Deliverables */}
+      <div>
+        <label
+          htmlFor="deskripsi"
+          className="text-[12.5px] font-semibold text-[#141416] block mb-1.5"
+        >
+          Detail &amp; Deliverables (Min. 20 karakter)
+        </label>
+        <textarea
+          id="deskripsi"
+          name="deskripsi"
+          rows={4}
+          required
+          defaultValue={status.nilai?.deskripsi}
+          aria-invalid={Boolean(status.galat?.deskripsi)}
+          placeholder="Ceritakan konteks proyek, output yang diharapkan, dan kriteria mahasiswa..."
+          className="w-full neu-inset rounded-2xl p-4 text-[14px] text-[#141416] placeholder:text-[#78716C] outline-none"
+        />
+        {status.galat?.deskripsi?.[0] && (
+          <p role="alert" className="text-[12px] text-[#E05A47] mt-1">
+            {status.galat.deskripsi[0]}
+          </p>
+        )}
+      </div>
+
+      {/* Tenggat Waktu & Visibilitas Proyek */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label
+            htmlFor="tenggatWaktu"
+            className="text-[12.5px] font-semibold text-[#141416] block mb-1.5"
+          >
+            Tenggat Waktu
+          </label>
+          <input
+            id="tenggatWaktu"
+            name="tenggatWaktu"
+            type="date"
+            required
+            defaultValue={
+              status.nilai?.tenggatWaktu || getDefaultFutureDate()
+            }
+            aria-invalid={Boolean(status.galat?.tenggatWaktu)}
+            className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] outline-none"
+          />
+          {status.galat?.tenggatWaktu?.[0] && (
+            <p role="alert" className="text-[12px] text-[#E05A47] mt-1">
+              {status.galat.tenggatWaktu[0]}
             </p>
           )}
         </div>
 
-        {/* Submit Button */}
-        <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
-          <Link
-            href="/client/dashboard"
-            className="min-h-[46px] px-6 rounded-full bg-white border border-[#D8DDEC] hover:bg-slate-50 text-[#0F172A] font-semibold text-xs inline-flex items-center justify-center transition-colors"
-          >
-            Batal
-          </Link>
-          <button
-            type="submit"
-            disabled={isPending}
-            className="min-h-[46px] px-8 rounded-full bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs inline-flex items-center justify-center shadow-md transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            {isPending ? 'Memproses...' : 'Terbitkan Proyek'}
-          </button>
+        <div>
+          <span className="text-[12.5px] font-semibold text-[#141416] block mb-1.5">
+            Visibilitas Proyek
+          </span>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setVisType('umum')}
+              className={`py-3 px-3 rounded-xl text-[12.5px] font-semibold border transition-all ${
+                visType === 'umum'
+                  ? 'bg-[#141416] text-[#F7F6F2] border-[#141416]'
+                  : 'bg-[#EFECE6] text-[#52525B] border-transparent'
+              }`}
+            >
+              Terbuka Umum
+            </button>
+            <button
+              type="button"
+              onClick={() => setVisType('internal')}
+              className={`py-3 px-3 rounded-xl text-[12.5px] font-semibold border transition-all ${
+                visType === 'internal'
+                  ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                  : 'bg-[#EFECE6] text-[#52525B] border-transparent'
+              }`}
+            >
+              Internal Kampus
+            </button>
+          </div>
         </div>
-      </form>
-    </GlassCard>
+      </div>
+
+      {visType === 'internal' && (
+        <div>
+          <label
+            htmlFor="campusName"
+            className="text-[12.5px] font-semibold text-[#141416] block mb-1.5"
+          >
+            Nama Kampus Target
+          </label>
+          <input
+            id="campusName"
+            name="campusName"
+            type="text"
+            required
+            value={campusName}
+            onChange={(e) => setCampusName(e.target.value)}
+            aria-invalid={Boolean(status.galat?.campusName)}
+            className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] outline-none"
+          />
+          {status.galat?.campusName?.[0] && (
+            <p role="alert" className="text-[12px] text-[#E05A47] mt-1">
+              {status.galat.campusName[0]}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Tags Keahlian Opsional */}
+      <div>
+        <label
+          htmlFor="keahlian"
+          className="text-[12.5px] font-semibold text-[#141416] block mb-1.5"
+        >
+          Tag Keahlian Terkait (Opsional, pisahkan dengan koma)
+        </label>
+        <input
+          id="keahlian"
+          name="keahlian"
+          type="text"
+          defaultValue={status.nilai?.keahlian}
+          placeholder="Contoh: Survei, SPSS, Desain Grafis, Next.js"
+          className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] placeholder:text-[#78716C] outline-none"
+        />
+      </div>
+
+      {/* Info Deposit Escrow */}
+      <div className="p-4 rounded-2xl bg-[#E6F7F1] border border-[#0F9D6E]/20 flex items-start gap-3 text-[13px] text-[#52525B]">
+        <ShieldCheck className="w-5 h-5 text-[#0F9D6E] shrink-0 mt-0.5" />
+        <div>
+          <p className="font-semibold text-[#141416]">Info Deposit Escrow</p>
+          <p className="mt-0.5">
+            Posting proyek gratis. Deposit Escrow sebesar{' '}
+            <strong className="text-[#141416] tabular-nums">
+              {formatIDR(budget)}
+            </strong>{' '}
+            baru dibayarkan setelah kamu memilih satu mahasiswa pemenang
+            proposal.
+          </p>
+        </div>
+      </div>
+
+      <button
+        type="submit"
+        disabled={isPending}
+        className="w-full py-3.5 rounded-full bg-[#141416] text-[#F7F6F2] text-[14px] font-semibold hover:bg-[#27272A] transition-colors disabled:opacity-50"
+      >
+        {isPending ? 'Mempublikasikan Proyek...' : 'Publikasikan Proyek Sekarang'}
+      </button>
+    </form>
   );
 }
+
+export default CreateProjectForm;

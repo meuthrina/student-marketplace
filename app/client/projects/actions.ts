@@ -101,7 +101,9 @@ export async function simpanProyek(
 
   // 4. Revalidasi Jalur Cache
   revalidatePath("/projects");
+  revalidatePath("/cari-proyek");
   revalidatePath("/client/dashboard");
+  revalidatePath("/proyek-saya");
 
   // 5. Kembalikan Status Berhasil
   return {
@@ -155,7 +157,9 @@ export async function ubahStatusProyek(
   }
 
   revalidatePath("/projects");
+  revalidatePath("/cari-proyek");
   revalidatePath(`/projects/${id}`);
+  revalidatePath(`/cari-proyek/${id}`);
 
   return {
     success: true,

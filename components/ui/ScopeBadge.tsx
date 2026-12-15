@@ -1,4 +1,5 @@
 import React from 'react';
+import { Building2, Globe } from 'lucide-react';
 import { ProjectScope } from '@/types';
 
 export interface ScopeBadgeProps {
@@ -13,11 +14,11 @@ export interface ScopeBadgeProps {
 }
 
 /**
- * ScopeBadge Component
+ * ScopeBadge Component — Warm Editorial Soft-Neumorphism Design System
  *
- * Indikator visual cakupan aksesibilitas proyek (Eksklusif Kampus vs Publik).
- * Mematuhi standar aksesibilitas WCAG 2.2 AA (kontras warna & ARIA status)
- * serta menggunakan variabel CSS dari styles/globals.css.
+ * Indikator visual cakupan aksesibilitas proyek:
+ * - CAMPUS_SPECIFIC: Cobalt pill (`#DBEAFE` / `#2563EB`) — Khusus Internal Kampus
+ * - PUBLIC: Emerald pill (`#E6F7F1` / `#0F9D6E`) — Terbuka Umum
  */
 export const ScopeBadge: React.FC<ScopeBadgeProps> = ({
   scope,
@@ -29,40 +30,30 @@ export const ScopeBadge: React.FC<ScopeBadgeProps> = ({
 
   const sizeClasses =
     size === 'sm'
-      ? 'px-3 py-[7px] text-xs gap-1.5'
-      : 'px-3.5 py-2 text-sm gap-2';
+      ? 'px-2.5 py-1 text-[11px] gap-1.5'
+      : 'px-3.5 py-1.5 text-[12.5px] gap-2';
 
   const displayLabel = isCampusSpecific
-    ? `Campus-Specific: ${targetCampus || 'Universitas Pertamina'}`
-    : 'Public Project';
+    ? `Khusus Internal Kampus ${targetCampus || 'Universitas Pertamina'}`
+    : 'Terbuka Umum';
 
   return (
     <span
       role="status"
       title={displayLabel}
       aria-label={`Cakupan Proyek: ${displayLabel}`}
-      className={`inline-flex max-w-full min-w-0 items-center font-medium rounded-full overflow-hidden transition-all duration-150 ${sizeClasses} ${
+      className={`inline-flex max-w-full min-w-0 items-center font-semibold rounded-full overflow-hidden transition-colors select-none ${sizeClasses} ${
         isCampusSpecific
-          ? 'bg-[#FEF3C7] text-[#78350F]'
-          : 'bg-[#DBEAFE] text-[#1E40AF]'
+          ? 'bg-[#DBEAFE] text-[#2563EB] border border-[#2563EB]/15'
+          : 'bg-[#E6F7F1] text-[#0F9D6E] border border-[#0F9D6E]/15'
       } ${className}`}
     >
-      {/* SVG Icon: shield-check as per Figma design system */}
-      <svg
-        className="w-4 h-4 shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-        <path d="m9 12 2 2 4-4" />
-      </svg>
+      {isCampusSpecific ? (
+        <Building2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+      ) : (
+        <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+      )}
 
-      {/* Label Teks */}
       <span className="min-w-0 truncate">{displayLabel}</span>
     </span>
   );

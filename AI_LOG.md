@@ -885,3 +885,117 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - **Pengembangan Aplikasi Web:** Dokumentasi teknis menyeluruh untuk konsumsi layanan eksternal, Cache Components, kondisi antarmuka, pengujian otomatis Vitest, dan koleksi Postman v2.1.
   - **Kriptografi:** Pencatatan batas proteksi variabel lingkungan server (`server-only`) dan integritas relasi data pada pengujian konflik `409`.
   - **Keamanan Komputasi & Siber:** Dokumentasi isolasi cache bersama vs per pengguna, isolasi basis data uji `studance_test`, serta ketahanan aplikasi terhadap kegagalan layanan pihak ketiga (RFC 9457).
+
+
+---
+
+## Log Riwayat Penggunaan AI — Redesain Antarmuka Bertahap (Fase 1: Fondasi Visual & Atomic UI)
+
+### Tahap 1: Migrasi Tipografi Editorial, Palet Warm Soft-Neumorphism, & Komponen Atomic UI
+
+- **Tanggal & Waktu:** 14 Desember 2026, 23:25 WIB
+- **Komponen / Berkas yang Dimodifikasi:**
+  - `app/layout.tsx` (Diperbarui): Mengganti Google Sans dengan `Inter` (`--font-inter`) dan `Instrument_Serif` (`--font-editorial`) via `next/font/google`, serta memperbarui warna `themeColor` dan selection ke Obsidian (`#141416`) / Warm Alabaster (`#F7F6F2`).
+  - `styles/globals.css` (Diperbarui): Menerapkan sistem token warna Warm Alabaster (`#F7F6F2`), Obsidian (`#141416`), Warm Stone (`#EFECE6`), Cream (`#FBF9F5`), serta aksen Emerald (`#0F9D6E`), Terracotta (`#E05A47`), Ochre (`#D97706`), dan Cobalt (`#2563EB`). Menambahkan utility Soft-Neumorphism (`.neu-raised`, `.neu-inset`, `.neu-floating`, `.neu-pill-dark`, `.neu-surface`, `.neu-card`, `.neu-well`), bola 3D (`.orb-3d-*`), backdrop hero, dan keyframe animasi halus (`floatSlow`, `floatReverse`, `spinSlow`, `fadeSlideUp`) dengan dukungan `prefers-reduced-motion`.
+  - `components/ui/Avatar.tsx` (Diperbarui): Menyesuaikan kontras avatar ke tema Obsidian/Emerald/Stone beserta indikator verifikasi `.ac.id` berwarna Emerald (`#0F9D6E`).
+  - `components/ui/Badge.tsx` (Diperbarui): Memperbarui varian warna lencana generik (`default`, `success`, `warning`, `danger`, `dark`, `info`, `outline`) ke palet Warm Soft-Neumorphism.
+  - `components/ui/ScopeBadge.tsx` (Diperbarui): Menyesuaikan lencana cakupan proyek (`Khusus Internal Kampus` dengan Cobalt `#DBEAFE`/`#2563EB` dan `Terbuka Umum` dengan Emerald `#E6F7F1`/`#0F9D6E`).
+  - `components/ui/VerifiedBadge.tsx` (Diperbarui): Menyelaraskan lencana `Verified .ac.id` dengan ikon `BadgeCheck` dan palet Soft Emerald (`#E6F7F1` / `#0F9D6E`).
+  - `components/ui/GlassCard.tsx` (Diperbarui): Mengadaptasi kontainer kartu ke permukaan Soft-Neumorphism (`raised`, `surface`, `inset`, `floating`) dengan tetap mempertahankan kompatibilitas API props di seluruh halaman yang sudah ada.
+  - `components/ui/FloatingOrbs.tsx` (Dibuat baru): Menyediakan komponen dekoratif `FloatingOrbs`, `Orb3D`, dan `RotatingVerifiedStamp` sesuai referensi desain `design/studance-canvas-reference.jsx`.
+  - `components/ui/NeuButton.tsx` (Dibuat baru): Menyediakan tombol kapsul Soft-Neumorphism (`primary`, `surface`, `stone`, `emerald`, `danger`, `ghost`) yang aksesibel dengan keyboard focus ring tegas.
+  - `components/ui/index.ts` (Diperbarui): Mengekspor seluruh komponen atomic UI lama dan baru.
+  - `eslint.config.mjs` (Diperbarui): Menambahkan `design/**` ke `globalIgnores` agar berkas referensi mockup JSX statis tidak memblokir `npm run lint` kode produksi.
+- **Deskripsi Perubahan & Alasan Teknis:**
+  - Membangun fondasi visual Fase 1 sesuai `design/studance-canvas-reference.jsx` secara terisolasi tanpa menyentuh `app/api/`, `prisma/`, `lib/crypto/`, `tests/`, maupun logika routing/backend.
+  - Menggunakan *self-hosted* `next/font/google` dengan CSS Variables agar bebas permintaan jaringan eksternal ke server font pihak ketiga saat runtime dan bebas *Cumulative Layout Shift (CLS)*.
+- **Korelasi Mata Kuliah:**
+  - **Pengembangan Aplikasi Web:** Implementasi Design System modular berbasis CSS Variables di Tailwind CSS v4, optimasi tipografi `next/font/google`, pemeliharaan kontrak TypeScript komponen UI reusable, dan kepatuhan aksesibilitas WCAG 2.2 AA (`:focus-visible`, `prefers-reduced-motion`, `aria-label`).
+  - **Kriptografi:** Menjaga isolasi penuh modul `lib/crypto/` (AES-256-GCM Proposal Vault, HKDF, HMAC-SHA256) tanpa perubahan sedikit pun serta menyiapkan indikator visual identitas terverifikasi `.ac.id`.
+  - **Keamanan Komputasi & Siber:** Pemanfaatan `next/font/google` menghilangkan ketergantungan *runtime third-party request* ke Google Fonts (memperkuat privasi pengguna & kompatibilitas CSP ketat), serta menjaga boundary API dan suite pengujian keamanan tetap utuh.
+
+
+---
+
+## Log Riwayat Penggunaan AI — Redesain Antarmuka Bertahap (Fase 2: Unified Navbar, Unified Account State, & Struktur Routing)
+
+### Tahap 2: Refactor Navigasi Kapsul Tunggal, State Akun Terpadu HS256, & Integrasi Rute Indonesia
+
+- **Tanggal & Waktu:** 14 Desember 2026, 23:40 WIB
+- **Komponen / Berkas yang Dimodifikasi & Dibuat:**
+  - `types/index.ts` (Diperbarui): Menambahkan tipe `AcademicStatus` (`'aktif' | 'sibuk'`), `UnifiedAccountType` (`'guest' | 'user' | 'mahasiswa' | 'admin'`), serta atribut opsional `isAdmin` dan `academicStatus` pada `User`.
+  - `lib/session.ts` & `lib/sesi.ts` (Diperbarui): Mempertahankan sesi stateless JWT HS256 dalam cookie `HttpOnly` (`sesi`), memperluas payload dengan `isVerifiedStudent`, `isAdmin`, `academicStatus`, `major`, dan `nim`, serta menambahkan fungsi `perbaruiSession()` dan `resolveAccountType()`.
+  - `lib/data.ts`, `app/(auth)/actions.ts`, & `app/actions/verifyStudent.ts` (Diperbarui): Menambahkan dukungan akun terpadu (`user` umum, `mahasiswa` terverifikasi + status `aktif`/`sibuk`, `admin`), Server Action `getSessionAction()`, `toggleAcademicStatusAction()`, serta `demoQuickLoginAction()` untuk 3 akun demo yang dibatasi ketat hanya pada mode development/testing (`process.env.NODE_ENV !== "production"`), tanpa mengubah aturan validasi Zod di `lib/skema.ts`.
+  - `contexts/RoleContext.tsx` (Diperbarui): Menyinkronkan state pengguna terpadu di sisi klien langsung dari cookie sesi server (`getSessionAction`), menyediakan state notifikasi dan sakelar `academicStatus` (`aktif`/`sibuk`), serta mempertahankan properti kompatibilitas mundur bagi komponen halaman lama.
+  - `components/layout/Navbar.tsx`, `NavbarLinks.tsx`, `NavbarProfileDropdown.tsx`, `NavbarMobileActions.tsx`, `NavbarTabletDrawer.tsx`, `MobileNav.tsx`, & `Footer.tsx` (Refactor penuh):
+    - Kiri: Lingkaran hitam ikon `GraduationCap` + teks `Studance` tanpa badge `.ac.id`.
+    - Tengah: 6 menu kapsul konsisten (`Beranda`, `Cari Jasa`, `Cari Proyek`, `Cara Kerja`, `Tentang`, dan `Buka Jasa` yang otomatis mengarah ke `/etalase-saya` bagi Mahasiswa Terverifikasi).
+    - Kanan: `Masuk` & `Daftar` untuk Guest; ikon `Chat`, `Pesanan`, `Notifikasi` (dengan popover), dan `Avatar Profil` (dengan lencana `🎓` / `Shield` + dropdown menu + sakelar `Aktif`/`Sibuk` khusus Mahasiswa Terverifikasi) saat login.
+    - Menghapus toggle Buyer/Seller, indikator kurs di navbar, pill kuning berdiri sendiri, dan tombol duplikat Buka Jasa di kanan.
+  - `components/features/auth/LoginForm.tsx` & `RegisterForm.tsx` (Diperbarui): Menyesuaikan UI autentikasi Soft-Neumorphism dan menampilkan 3 tombol akses cepat akun demo hanya saat mode development/testing.
+  - `next.config.ts` & Rute Indonesia `app/` (Dibuat / Diintegrasikan): Menyiapkan rute `/beranda`, `/cari-jasa` (& `/cari-jasa/[id]`), `/cari-proyek` (& `/cari-proyek/[id]`), `/posting-proyek`, `/cara-kerja`, `/tentang`, `/buka-jasa`, `/etalase-saya`, `/masuk`, `/daftar`, `/verifikasi-mahasiswa`, `/profil`, `/proyek-saya`, `/pesanan`, `/dompet`, `/chat`, `/notifikasi`, `/bantuan`, dan `/admin`, sembari mempertahankan penuh seluruh rute lama (`/projects`, `/services`, `/about`, `/login`, `/register`, `/profile`, `/auth/verify-student`, `/client/*`) dan sinkronisasi `revalidatePath` pada Server Actions proyek/penawaran.
+- **Deskripsi Perubahan & Alasan Teknis:**
+  - Menghilangkan dikotomi kaku Buyer/Seller menjadi satu akun terpadu (*Unified Account*) di mana setiap pengguna yang masuk dapat memesan jasa atau memposting proyek, sedangkan pembukaan etalase jasa dan pengajuan proposal mensyaratkan status Mahasiswa Aktif Terverifikasi (`.ac.id`).
+  - Membaca sesi melalui Server Action dari Client Provider sehingga tidak memblokir *static shell* Next.js 16 `cacheComponents: true` di `app/layout.tsx`.
+- **Korelasi Mata Kuliah:**
+  - **Pengembangan Aplikasi Web:** Refactor komponen layout App Router Next.js 16, koeksistensi rute Indonesia & legacy tanpa memutus kontrak Cache Components maupun Server Actions, serta validasi formulir Zod v4 yang tetap utuh.
+  - **Kriptografi:** Pemeliharaan integritas token sesi JWT HS256 (`jose`) pada cookie `HttpOnly` serta pengikatan pembaruan sesi otomatis saat verifikasi OTP HMAC-SHA256 di `verifyStudentTokenAction` berhasil.
+  - **Keamanan Komputasi & Siber:** Pembatasan fitur *quick demo login* hanya di lingkungan non-produksi (`NODE_ENV !== "production"`), penegakan kontrol akses berbasis peran/atribut (RBAC/ABAC) pada `/etalase-saya` dan `/admin`, serta pencegahan komunikasi WebSocket sesuai batasan MVP (menggunakan diskusi pesan berbasis form statis).
+
+
+---
+
+## Log Riwayat Penggunaan AI — Redesain Antarmuka Bertahap (Fase 3: Halaman Inti Marketplace & Integrasi Data Eksisting)
+
+### Tahap 3: Redesain Beranda Editorial, Katalog/Detail Jasa Request Scope, Bursa Proyek & Sealed Proposal Vault, serta Autentikasi/Verifikasi
+
+- **Tanggal & Waktu:** 14 Desember 2026, 23:52 WIB
+- **Komponen / Berkas yang Dimodifikasi & Dibuat:**
+  - `types/index.ts`, `types/form.ts`, & `lib/mockData.ts` (Diperbarui): Memperkaya model `ServiceOffering` lintas program studi (Psikologi, Ilmu Komunikasi, Sastra Inggris, Ilmu Komputer, Statistika, Film & Televisi) dengan paket Basic/Plus dalam Rupiah penuh, `visualTheme`, `deliverables`, dan ulasan, serta menambahkan field `vaultReceiptHash` pada `FormActionState`.
+  - `app/page.tsx`, `components/features/home/HeroSection.tsx`, & `components/features/home/HomeClientCatalog.tsx` (Diperbarui): Merancang ulang Beranda dengan Hero Editorial lintas prodi (`Instrument Serif`), 3D floating orbs + rotating stamp (`FloatingOrbs`), 3 pilar kepercayaan (*Escrow Protection*, *Verified .ac.id & KTM*, *Sealed Proposal Vault*), seksi **Talenta Baru Lintas Prodi** (6 kartu jasa populer), dan seksi **Bursa Proyek Terbaru** (data PostgreSQL via Prisma).
+  - `app/services/page.tsx`, `app/jasa-detail/page.tsx`, `components/features/services/ServicesCatalogClient.tsx`, `ServiceCard.tsx`, `ServiceFolioPreview.tsx` (`ServiceThumbnail`), `ServiceDetailClient.tsx`, & `ServiceContactModal.tsx` (Dibuat / Diperbarui):
+    - Kartu jasa universal lintas prodi dengan thumbnail tema hangat + bola 3D, badge cakupan & status sibuk kuliah, serta harga penuh Rupiah (`tabular-nums`).
+    - Bar pencarian & 5 filter terpadu (kategori lintas prodi, rentang harga, rating, durasi, kampus).
+    - Halaman detail jasa dengan pilihan paket Basic / Plus (Prioritas) dan alur **Request Scope pra-checkout** (otomatis mengarahkan Guest ke `/masuk` dengan pesan notice).
+  - `app/projects/(catalog)/page.tsx`, `loading.tsx`, `error.tsx`, `app/cari-proyek/loading.tsx`, `error.tsx`, `components/features/projects/ProjectsCatalogClient.tsx`, `PostProjectHeaderButton.tsx`, `ProjectCard.tsx`, & `KartuKurs.tsx` (Dibuat / Diperbarui):
+    - Header Bursa Proyek dilengkapi tombol menonjol `+ Posting Proyek`, tetap mempertahankan penuh Next.js 16 Cache Components (`daftarProyekPublik()` + tag `"projects"`), stempel waktu WIB, dan streaming `<KartuKurs />` (Frankfurter API).
+  - `app/projects/[id]/actions.ts`, `loading.tsx`, `error.tsx`, `app/cari-proyek/[id]/loading.tsx`, `error.tsx`, `components/features/projects/ProjectDetailClient.tsx`, & `ProjectBidsPanel.tsx` (Diperbarui):
+    - Mengintegrasikan `Sealed Proposal Vault` langsung pada halaman detail proyek dengan modul kriptografi eksisting (`sealProposal` AES-256-GCM + HKDF RFC 5869 + AAD `proyek:<id>|student:<id>` di `lib/crypto/proposal-vault.ts` dan `calculateDocumentHash` SHA-256 di `lib/crypto/document-signer.ts`) sebelum menyimpan penawaran melalui transaksi atomik Prisma `$transaction` (`Bid.create` + `Project.bidsCount` increment) serta menampilkan tanda terima `sha256:...` kepada mahasiswa.
+    - Mempertahankan penuh aksi CRUD penawaran (`ubahPenawaran` dan `batalkanPenawaran`).
+  - `app/client/projects/create/page.tsx` & `components/features/client/CreateProjectForm.tsx` (Diperbarui): Merancang ulang formulir `/posting-proyek` bergaya Soft-Neumorphism (pilihan `Terbuka Umum` vs `Internal Kampus` + info deposit Mock Escrow) yang tetap terhubung ke Server Action `simpanProyek` dan validasi Zod `skemaProyek`.
+  - `components/features/auth/RegisterForm.tsx`, `VerifyStudentWizard.tsx`, & `app/(auth)/auth/verify-student/page.tsx` (Diperbarui): Merancang ulang halaman `/daftar` dan `/verifikasi-mahasiswa` (3 langkah input akademik `.ac.id` -> verifikasi 6-digit OTP HMAC-SHA256 -> aktivasi status Mahasiswa Terverifikasi) dengan tetap memakai Server Actions di `app/(auth)/actions.ts` dan `app/actions/verifyStudent.ts`.
+- **Deskripsi Perubahan & Alasan Teknis:**
+  - Seluruh halaman inti marketplace kini selaras secara visual dan UX dengan `design/studance-canvas-reference.jsx` tanpa menghapus atau merusak lapisan persistensi Prisma, Cache Components, error/loading boundaries, validasi Zod `lib/skema.ts`, maupun modul kriptografi `lib/crypto/`.
+- **Korelasi Mata Kuliah:**
+  - **Pengembangan Aplikasi Web:** Integrasi desain Editorial Soft-Neumorphism dengan Server Components, Cache Components (`"use cache"`), `<Suspense>` streaming, Server Actions (`useActionState`), dan transaksi atomik Prisma PostgreSQL.
+  - **Kriptografi:** Koneksi end-to-end antara formulir UI *Sealed Proposal Vault* dengan `sealProposal()` (AES-256-GCM + HKDF-SHA256 + AAD + Unicode NFC allowlist) dan `calculateDocumentHash()` (SHA-256 receipt), serta wizard OTP kampus berbasis HMAC-SHA256.
+  - **Keamanan Komputasi & Siber:** Penegakan *fail-closed* akses pengajuan proposal hanya untuk Mahasiswa Aktif Terverifikasi (`.ac.id`), pengalihan Guest ke `/masuk` sebelum Request Scope atau Posting Proyek, serta pemeliharaan error boundary yang aman tanpa kebocoran *stack trace*.
+
+
+---
+
+## Log Riwayat Penggunaan AI — Redesain Antarmuka Bertahap (Fase 4: Halaman Sekunder Lengkap & Verifikasi Build Produksi)
+
+### Tahap 4: Penyelesaian 12 Halaman Sekunder App Router & Validasi Produksi End-to-End
+
+- **Tanggal & Waktu:** 15 Desember 2026, 00:00 WIB
+- **Komponen / Berkas yang Dimodifikasi & Dibuat:**
+  - `app/cara-kerja/page.tsx` (Diverifikasi): Menyajikan 3 alur utama Studance (*Request Scope Pra-Checkout*, *Buka Jasa Verified & Sakelar Aktif/Sibuk*, serta *Posting Proyek, Sealed Proposal Vault, & Rekening Bersama*).
+  - `app/tentang/page.tsx` & `app/about/page.tsx` (Diverifikasi): Menyajikan latar belakang bisnis Studance beserta 4 pilar strategis (*SDGs 4 & SDGs 8*, *Industri 4.0*, *Kampus Berdampak*, *Asta Cita*).
+  - `app/buka-jasa/page.tsx` (Diverifikasi): Landing edukasi untuk Guest/User Umum dan pengalihan otomatis `router.replace('/etalase-saya')` bagi Mahasiswa Terverifikasi.
+  - `app/pesanan/page.tsx` (Diperbarui penuh): Menyediakan 2 tab wajib (`Sebagai Klien (Pembeli)` dengan fitur buka Order Workspace, ACC & Cairkan Mock Escrow, diskusi chat, dan ajukan komplain; serta `Sebagai Penyedia Jasa` dengan empty state ajakan verifikasi `.ac.id` bagi User Umum dan manajemen Terima/Tolak Scope + Submit Deliverable bagi Mahasiswa Terverifikasi).
+  - `app/etalase-saya/page.tsx` (Diperbarui penuh): Menyediakan pengelolaan listing jasa (Jeda/Aktifkan/Hapus), tombol sakelar `🟢 Status: Aktif` / `🔴 Status: Sibuk`, serta **Live Service Studio** tersemat lengkap dengan **Live Preview Kartu** (`ServiceCard`).
+  - `app/dompet/page.tsx` (Diperbarui penuh): Menampilkan 3 kartu metrik (*Saldo Aktif*, *Dana Tertahan di Escrow*, *Saldo Refund Klien*), formulir simulasi *Withdraw* (Mock Escrow), serta riwayat mutasi dengan filter kategori.
+  - `app/chat/page.tsx` (Diperbarui penuh): Ruang diskusi 2-panel berbasis formulir statis (tanpa WebSocket sesuai larangan MVP `AGENTS.md`) dengan peringatan keamanan Escrow.
+  - `app/notifikasi/page.tsx` (Diverifikasi): Daftar notifikasi terhubung ke `RoleContext` dengan aksi *Tandai Semua Dibaca*.
+  - `app/profil/page.tsx` & `app/profile/page.tsx` (Diperbarui penuh): Header identitas terpadu, sakelar status akademik mahasiswa, formulir edit profil, serta galeri sampel karya terverifikasi SHA-256.
+  - `app/proyek-saya/page.tsx` & `components/features/projects/ProyekSayaClient.tsx` (Dibuat / Diperbarui): Halaman Server Component yang mengambil proyek dan penawaran riil dari PostgreSQL via Prisma untuk 2 tab (`Proyek yang Diposting` beserta aksi CRUD status/hapus dan `Proyek yang Dilamar` beserta pratinjau digest `sha256:...`).
+  - `app/bantuan/page.tsx` (Diperbarui penuh): Formulir tiket mediasi sengketa dengan prefill `?orderId=...` dari halaman Pesanan, FAQ, dan riwayat tiket dalam `<Suspense>`.
+  - `app/admin/page.tsx` (Diperbarui penuh): Panel manajemen 3 tab (*Pengguna & Verifikasi*, *Moderasi Jasa*, *Tiket Komplain & Escrow*) yang dilindungi pengecekan RBAC `accountType === 'admin'`.
+  - `contexts/RoleContext.tsx` & `app/projects/layout.tsx` (Diperbarui): Mengisolasi pemanggilan `usePathname()` ke dalam komponen pengamat `SessionPathWatcher` di balik `<Suspense>` serta menyelaraskan warna latar layout proyek ke `#F7F6F2` agar seluruh 53 halaman prerender Cache Components lulus `next build` tanpa hambatan.
+- **Deskripsi Perubahan & Alasan Teknis:**
+  - Memastikan seluruh tautan pada Unified Navbar, MobileNav, Footer, dan Avatar Profile Dropdown memiliki halaman tujuan yang fungsional, responsif, bebas *dead link*, dan lulus build produksi Next.js 16 (`output: "standalone"` + `cacheComponents: true` -> **53/53 halaman berhasil dibangun**, `npx tsc --noEmit` 0 galat, `npm run lint` 0 galat, dan Vitest 24/24 lulus).
+- **Korelasi Mata Kuliah:**
+  - **Pengembangan Aplikasi Web:** Penyelesaian seluruh rute App Router Next.js 16, pembungkusan `useSearchParams()` dengan `<Suspense>` agar kompatibel penuh dengan prerendering Cache Components saat `next build`, serta pemeliharaan suite uji Vitest.
+  - **Kriptografi:** Konsistensi tampilan tanda terima hash SHA-256 pada halaman `/proyek-saya` dan status verifikasi `.ac.id` HMAC-SHA256 lintas halaman.
+  - **Keamanan Komputasi & Siber:** Penegakan kontrol akses RBAC *fail-closed* pada `/admin` dan `/etalase-saya`, kepatuhan penuh pada batasan MVP (simulasi Mock Escrow di `/dompet` & `/pesanan`, diskusi berbasis form statis tanpa WebSocket di `/chat`).

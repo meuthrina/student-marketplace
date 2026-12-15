@@ -1,54 +1,71 @@
 import React from 'react';
+import { Sparkles } from 'lucide-react';
 
-export const ServiceFolioPreview: React.FC = () => {
+export type VisualTheme = 'emerald' | 'terracotta' | 'ochre' | 'cobalt';
+
+export interface ServiceThumbnailProps {
+  theme?: VisualTheme;
+  category?: string;
+  tall?: boolean;
+}
+
+const themeStyles: Record<VisualTheme, { bg: string; orb: string }> = {
+  emerald: {
+    bg: 'from-[#E6F7F1] via-[#F2F1EA] to-[#FEF3C7]',
+    orb: 'orb-3d-emerald',
+  },
+  terracotta: {
+    bg: 'from-[#FEE2E2] via-[#F5F2EB] to-[#EFECE6]',
+    orb: 'orb-3d-terracotta',
+  },
+  ochre: {
+    bg: 'from-[#FEF3C7] via-[#F7F3E8] to-[#FEE2E2]',
+    orb: 'orb-3d-ochre',
+  },
+  cobalt: {
+    bg: 'from-[#DBEAFE] via-[#F3F4F6] to-[#E6F7F1]',
+    orb: 'orb-3d-emerald',
+  },
+};
+
+/**
+ * ServiceThumbnail (menggantikan mockup browser lama pada ServiceFolioPreview)
+ *
+ * Thumbnail universal lintas prodi dengan latar gradasi hangat dan bola 3D Studance Verified.
+ */
+export const ServiceThumbnail: React.FC<ServiceThumbnailProps> = ({
+  theme = 'emerald',
+  category = 'Jasa Mahasiswa',
+  tall = false,
+}) => {
+  const s = themeStyles[theme] || themeStyles.emerald;
+
   return (
-    <div className="w-full bg-[#E3F4F1] border border-emerald-100/60 rounded-[16px] p-4 flex flex-col gap-3">
-      {/* Browser chrome header */}
-      <div className="flex items-center gap-1.5">
-        <span className="w-2 h-2 rounded-full bg-[#B6AECF]" />
-        <span className="w-2 h-2 rounded-full bg-[#C7BEE0]" />
-        <span className="w-2 h-2 rounded-full bg-[#D6CEE8]" />
-        <span className="text-xs font-normal text-[#475569] ml-2 tracking-tight">
-          folio.design / dashboard
-        </span>
-      </div>
-
-      {/* Interface canvas: white card with mini sidebar and workspace */}
-      <div className="w-full bg-white rounded-[10px] p-3 flex gap-3 shadow-xs">
-        {/* Mini sidebar */}
-        <div className="flex flex-col gap-2 w-20 shrink-0 border-r border-slate-100 pr-2">
-          <span className="text-xs font-bold text-[#4338CA]">Folio.</span>
-          <div className="flex flex-col gap-1 text-xs text-[#475569]">
-            <span className="text-[#4338CA] font-medium">Overview</span>
-            <span>Projects</span>
-            <span>Schedule</span>
-          </div>
+    <div
+      className={`${
+        tall ? 'h-56 sm:h-64' : 'h-36'
+      } rounded-2xl bg-gradient-to-br ${s.bg} relative overflow-hidden flex items-center justify-center border border-[#141416]/5 select-none`}
+    >
+      <div className="absolute -right-8 -bottom-8 w-28 h-28 rounded-full bg-white/50 blur-xl" />
+      <div className="relative z-10 flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-white/80 backdrop-blur-md border border-white shadow-sm">
+        <div
+          className={`w-10 h-10 ${s.orb} flex items-center justify-center text-white shrink-0`}
+        >
+          <Sparkles className="w-4 h-4" />
         </div>
-
-        {/* Mini workspace */}
-        <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-          <div>
-            <p className="text-xs font-bold text-[#0F172A] leading-tight">Halo, Nadia.</p>
-            <p className="text-xs font-normal text-[#475569]">
-              Your creative projects, beautifully organized.
-            </p>
-          </div>
-
-          {/* Stat cards row */}
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <div className="p-2 rounded-[8px] bg-[#EAE6F9] border border-indigo-100">
-              <p className="text-xs text-[#475569]">Active Projects</p>
-              <p className="text-sm font-bold text-[#4338CA]">8 Proyek</p>
-            </div>
-            <div className="p-2 rounded-[8px] bg-[#E3F4F1] border border-teal-100">
-              <p className="text-xs text-[#475569]">Completion</p>
-              <p className="text-sm font-bold text-[#0F766E]">98%</p>
-            </div>
-          </div>
+        <div>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#78716C] block">
+            Studance Verified
+          </span>
+          <span className="text-[12.5px] font-semibold text-[#141416]">
+            {category}
+          </span>
         </div>
       </div>
     </div>
   );
 };
 
-export default ServiceFolioPreview;
+export const ServiceFolioPreview = ServiceThumbnail;
+
+export default ServiceThumbnail;
