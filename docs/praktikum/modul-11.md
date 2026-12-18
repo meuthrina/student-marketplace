@@ -99,12 +99,12 @@ Objek uji adalah proyek `cmxsrrg30000098ml5yekc6mr` milik `a@contoh.test` (`PENG
 - **Sebelum Perbaikan:**
   Penggunaan `dangerouslySetInnerHTML` pada `components/features/projects/ProjectDetailClient.tsx` menyebabkan payload HTML/JS pada `project.description` dieksekusi oleh browser dan memunculkan dialog `XSS localhost`:
 
-  ![Stored XSS Sebelum Perbaikan](../image/modul-11/ss-01-xss-sebelum.png)
+  ![Stored XSS Sebelum Perbaikan](./image/modul-11/ss-01-xss-sebelum.png)
 
 - **Sesudah Perbaikan:**
   `dangerouslySetInnerHTML` dihapus dan diganti dengan escaping bawaan React JSX (`<p className="... whitespace-pre-line">{project.description}</p>`), sehingga payload tampil aman sebagai teks biasa:
 
-  ![Stored XSS Sesudah Perbaikan](../image/modul-11/ss-02-xss-sesudah.png)
+  ![Stored XSS Sesudah Perbaikan](./image/modul-11/ss-02-xss-sesudah.png)
 
 - **Verifikasi Kebersihan Kode (`git grep -n "dangerouslySetInnerHTML\|queryRawUnsafe"`):**
   Keluaran kosong (0 kecocokan di seluruh repositori).
