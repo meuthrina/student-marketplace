@@ -1072,3 +1072,18 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - Menyelesaikan kendala *foreign key constraint* pada tes `POST /api/v1/projects` dan mendokumentasikan seluruh arsitektur autentikasi, otorisasi, serta bukti uji akses tidak sah.
 - **Korelasi Mata Kuliah:**
   - **Web / Kripto / Keamanan Siber:** Dokumentasi teknis terintegrasi Modul 10.
+
+## 2026-12-18 16:46 WIB — Modul 11: Laboratorium Keamanan Aplikasi Web (OWASP Top 10:2025)
+- **Komponen / Berkas yang Dimodifikasi:**
+  - `lib/log-keamanan.ts` (baru)
+  - `tests/api/project-idor.test.ts` (baru)
+  - `scripts/cek-header.mjs` (baru)
+  - `app/api/v1/projects/[id]/route.ts` (mitigasi A01 IDOR + log `akses_ditolak`)
+  - `app/api/v1/projects/route.ts` (mitigasi A05 SQL Injection via Zod + `prisma.project.findMany`)
+  - `components/features/projects/ProjectDetailClient.tsx` (mitigasi A05 Stored XSS via JSX escaping)
+  - `next.config.ts` (mitigasi A02 `poweredByHeader: false`, CSP statis, & security headers)
+  - `lib/auth.ts` (mitigasi A07 `rateLimit` `/sign-in/email` & A09 `hooks.after` `login_gagal`)
+  - `docs/keamanan.md` (penambahan Tabel Risiko dan Bukti Keamanan)
+  - `docs/praktikum/modul-11.md` (baru, laporan teknis Modul 11)
+- **Deskripsi Perubahan & Alasan Teknis:** Melakukan reproduksi terkontrol dan mitigasi kerentanan A01, A05, A02, A03, A07, dan A09 pada aplikasi Studance beserta dokumentasi bukti sebelum/sesudah dan uji unit terisolasi.
+- **Korelasi Mata Kuliah:** Keamanan Komputasi & Siber (OWASP Top 10:2025, Security Headers, Rate Limiting, Security Logging) & Pengembangan Aplikasi Web (Next.js App Router, Prisma ORM, Zod, Vitest).

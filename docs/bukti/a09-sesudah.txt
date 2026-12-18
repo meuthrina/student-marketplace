@@ -1,0 +1,2 @@
+﻿{"waktu":"2026-12-18T09:41:02.288Z","jenis":"login_gagal","data":{"email":"m***@contoh.test","rute":"/sign-in/email"}}
+{"waktu":"2026-12-18T09:16:27.345Z","jenis":"akses_ditolak","data":{"userId":"yah4YIrAhaVzk9BmLpDOXn61mHYPyQk0","projectId":"cmxsrrg30000098ml5yekc6mr","rute":"PATCH /api/v1/projects/[id]"}}
