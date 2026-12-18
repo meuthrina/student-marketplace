@@ -86,10 +86,8 @@ export interface RoleContextType {
   /** Tandai semua notifikasi telah dibaca */
   markAllNotificationsRead: () => void;
 
-  // ─── Kompatibilitas Mundur (Legacy RoleContext API) ───
+  // ─── Kompatibilitas Mundur (Read-only untuk komponen yang masih membaca activeRole) ───
   activeRole: Role;
-  setActiveRole: (role: Role) => void;
-  toggleRole: () => void;
   isVerifiedStudent: boolean;
   setIsVerifiedStudent: (verified: boolean) => void;
   currentUser: User;
@@ -117,9 +115,6 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
   const [unreadChatCount] = useState<number>(1);
 
-  // Legacy fallback state jika komponen lama memanggil setActiveRole/setIsVerifiedStudent
-  const [legacyRole, setLegacyRole] = useState<Role>('CLIENT');
-
   const applySessionSnapshot = useCallback(
     (sesi: Awaited<ReturnType<typeof getSessionAction>>) => {
       if (!sesi) {
@@ -145,7 +140,6 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
         };
         setSessionUser(mapped);
         setAcademicStatus(mapped.academicStatus || 'aktif');
-        setLegacyRole(sesi.role);
       }
       setIsLoadingSession(false);
     },
@@ -218,7 +212,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   }, [sessionUser]);
 
   const isVerifiedStudent = Boolean(sessionUser?.isVerifiedStudent);
-  const activeRole: Role = sessionUser?.activeRole ?? legacyRole;
+  const activeRole: Role = sessionUser?.activeRole ?? 'CLIENT';
 
   const currentUser: User = useMemo(() => {
     if (sessionUser) {
@@ -262,9 +256,6 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
         markNotificationRead,
         markAllNotificationsRead,
         activeRole,
-        setActiveRole: setLegacyRole,
-        toggleRole: () =>
-          setLegacyRole((r) => (r === 'STUDENT' ? 'CLIENT' : 'STUDENT')),
         isVerifiedStudent,
         setIsVerifiedStudent,
         currentUser,
