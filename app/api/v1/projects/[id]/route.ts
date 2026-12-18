@@ -1,6 +1,7 @@
 import { revalidateTag } from "next/cache";
-import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { ambilSesi } from "@/lib/dal";
+import { cakupanProyek } from "@/lib/otorisasi";
 import { skemaProjectUbah } from "@/lib/skema";
 import { bacaId, bacaJson, galatValidasi, problem } from "@/lib/api/problem";
 
@@ -37,6 +38,13 @@ export async function GET(_request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
+  const p = await ambilSesi();
+  if (!p) {
+    return problem(401, "Unauthorized", {
+      detail: "Autentikasi diperlukan untuk memperbarui proyek.",
+    });
+  }
+
   const id = await bacaId(context.params);
   if (!id) {
     return problem(400, "Bad Request", {
@@ -55,22 +63,29 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 
   try {
-    const project = await prisma.project.update({
-      where: { id },
+    const res = await prisma.project.updateMany({
+      where: {
+        id,
+        ...cakupanProyek(p),
+      },
       data: parsed.data,
     });
 
-    revalidateTag("projects", "max");
-
-    return Response.json({ data: project });
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+    if (res.count === 0) {
       return problem(404, "Not Found", {
         detail: "Proyek tidak ditemukan.",
         instance: `/api/v1/projects/${id}`,
       });
     }
 
+    const project = await prisma.project.findUnique({
+      where: { id },
+    });
+
+    revalidateTag("projects", "max");
+
+    return Response.json({ data: project });
+  } catch {
     return problem(500, "Internal Server Error", {
       detail: "Terjadi kesalahan saat memperbarui proyek.",
     });
@@ -78,6 +93,13 @@ export async function PATCH(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
+  const p = await ambilSesi();
+  if (!p) {
+    return problem(401, "Unauthorized", {
+      detail: "Autentikasi diperlukan untuk menghapus proyek.",
+    });
+  }
+
   const id = await bacaId(context.params);
   if (!id) {
     return problem(400, "Bad Request", {
@@ -86,32 +108,44 @@ export async function DELETE(_request: Request, context: RouteContext) {
   }
 
   try {
-    const bidCount = await prisma.bid.count({
-      where: { projectId: id },
+    const existing = await prisma.project.findFirst({
+      where: {
+        id,
+        ...cakupanProyek(p),
+      },
+      select: {
+        id: true,
+        _count: {
+          select: { bids: true },
+        },
+      },
     });
 
-    if (bidCount > 0) {
-      return problem(409, "Conflict", {
-        detail: `Proyek tidak dapat dihapus karena masih memiliki ${bidCount} penawaran (bid) terkait.`,
-        instance: `/api/v1/projects/${id}`,
-      });
-    }
-
-    await prisma.project.delete({
-      where: { id },
-    });
-
-    revalidateTag("projects", "max");
-
-    return new Response(null, { status: 204 });
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+    if (!existing) {
       return problem(404, "Not Found", {
         detail: "Proyek tidak ditemukan.",
         instance: `/api/v1/projects/${id}`,
       });
     }
 
+    if (existing._count.bids > 0) {
+      return problem(409, "Conflict", {
+        detail: `Proyek tidak dapat dihapus karena masih memiliki ${existing._count.bids} penawaran (bid) terkait.`,
+        instance: `/api/v1/projects/${id}`,
+      });
+    }
+
+    await prisma.project.deleteMany({
+      where: {
+        id,
+        ...cakupanProyek(p),
+      },
+    });
+
+    revalidateTag("projects", "max");
+
+    return new Response(null, { status: 204 });
+  } catch {
     return problem(500, "Internal Server Error", {
       detail: "Terjadi kesalahan saat menghapus proyek.",
     });

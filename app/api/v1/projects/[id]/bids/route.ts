@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { ambilSesi } from "@/lib/dal";
+import { cakupanProyek } from "@/lib/otorisasi";
 import { bacaId, problem } from "@/lib/api/problem";
 
 type RouteContext = {
@@ -6,6 +8,13 @@ type RouteContext = {
 };
 
 export async function GET(_request: Request, context: RouteContext) {
+  const p = await ambilSesi();
+  if (!p) {
+    return problem(401, "Unauthorized", {
+      detail: "Autentikasi diperlukan untuk melihat penawaran proyek.",
+    });
+  }
+
   const id = await bacaId(context.params);
   if (!id) {
     return problem(400, "Bad Request", {
@@ -14,8 +23,11 @@ export async function GET(_request: Request, context: RouteContext) {
   }
 
   try {
-    const project = await prisma.project.findUnique({
-      where: { id },
+    const project = await prisma.project.findFirst({
+      where: {
+        id,
+        ...cakupanProyek(p),
+      },
       select: {
         id: true,
         bids: {
