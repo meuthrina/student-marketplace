@@ -1,0 +1,9 @@
+﻿HTTP/1.1 404 Not Found
+Vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding
+content-type: application/problem+json
+Date: Fri, 18 Dec 2026 09:16:27 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"type":"about:blank","title":"Not Found","status":404,"detail":"Proyek tidak ditemukan.","instance":"/api/v1/projects/cmxsrrg30000098ml5yekc6mr"}

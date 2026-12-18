@@ -8,6 +8,26 @@ import { bacaJson, galatValidasi, problem } from "@/lib/api/problem";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
+  const qRaw = searchParams.get("q");
+  if (qRaw) {
+    const parsedQ = z.string().trim().max(50).safeParse(qRaw);
+    if (!parsedQ.success) {
+      return problem(400, "Bad Request", {
+        detail: "Parameter pencarian q maksimal 50 karakter.",
+      });
+    }
+    const rows = await prisma.project.findMany({
+      where: {
+        status: "OPEN",
+        title: { contains: parsedQ.data, mode: "insensitive" },
+      },
+      select: { id: true, title: true, category: true, status: true, budget: true },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+    return Response.json({ data: rows });
+  }
+
   const parsed = skemaKueriProject.safeParse({
     halaman: searchParams.get("halaman") ?? undefined,
     batas: searchParams.get("batas") ?? undefined,

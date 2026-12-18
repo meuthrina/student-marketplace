@@ -1,0 +1,9 @@
+﻿HTTP/1.1 200 OK
+Vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding
+content-type: application/json
+Date: Fri, 18 Dec 2026 09:13:03 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"data":{"id":"cmxsrrg30000098ml5yekc6mr","title":"Judul Diubah Oleh Mahasiswa Lain (IDOR)","category":"Web Development","description":"Membutuhkan aplikasi web pencatatan peminjaman alat laboratorium berbasis Next.js dan PostgreSQL.","budget":1500000,"deadline":"2027-06-30T23:59:59.000Z","isCampusOnly":false,"campusName":null,"skills":"Next.js, TypeScript, Prisma","status":"OPEN","bidsCount":0,"pemilikId":"YeUVYMFrHxxPTpyVIlDTRcZx9FuD8hJg","createdAt":"2026-12-18T09:11:50.316Z","updatedAt":"2026-12-18T09:13:03.838Z"}}

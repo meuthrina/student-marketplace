@@ -2,6 +2,7 @@ import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { ambilSesi } from "@/lib/dal";
 import { cakupanProyek } from "@/lib/otorisasi";
+import { catatKejadian } from "@/lib/log-keamanan";
 import { skemaProjectUbah } from "@/lib/skema";
 import { bacaId, bacaJson, galatValidasi, problem } from "@/lib/api/problem";
 
@@ -72,6 +73,11 @@ export async function PATCH(request: Request, context: RouteContext) {
     });
 
     if (res.count === 0) {
+      catatKejadian("akses_ditolak", {
+        userId: p.id,
+        projectId: id,
+        rute: "PATCH /api/v1/projects/[id]",
+      });
       return problem(404, "Not Found", {
         detail: "Proyek tidak ditemukan.",
         instance: `/api/v1/projects/${id}`,

@@ -53,3 +53,6 @@ security/keys/
 
 # Prisma Generated Client
 generated/
+
+# Folder cookie pengujian lokal Modul 11
+.lab/
