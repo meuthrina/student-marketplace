@@ -2,7 +2,8 @@ import React, { Suspense } from 'react';
 import { createHash } from 'node:crypto';
 import { connection } from 'next/server';
 import type { Metadata } from 'next';
-import { prisma } from '@/lib/prisma';
+import { sesiWajib } from '@/lib/dal';
+import { daftarProyekMilik } from '@/lib/layanan/projects';
 import {
   ProyekSayaClient,
   type SubmittedBidSummary,
@@ -17,19 +18,13 @@ export const metadata: Metadata = {
 
 async function ProyekSayaFetcher() {
   await connection();
+  const pengguna = await sesiWajib();
 
   let postedProjects: Project[] = [];
   let applications: SubmittedBidSummary[] = [];
 
   try {
-    const dbProjects = await prisma.project.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: {
-        bids: {
-          orderBy: { createdAt: 'desc' },
-        },
-      },
-    });
+    const dbProjects = await daftarProyekMilik(pengguna);
 
     postedProjects = dbProjects.map((p) => ({
       id: p.id,

@@ -1,6 +1,8 @@
 import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { ambilSesi } from "@/lib/dal";
+import { boleh } from "@/lib/otorisasi";
 import { skemaKueriProject, skemaProjectBaru } from "@/lib/skema";
 import { bacaJson, galatValidasi, problem } from "@/lib/api/problem";
 
@@ -50,6 +52,19 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const p = await ambilSesi();
+  if (!p) {
+    return problem(401, "Unauthorized", {
+      detail: "Autentikasi diperlukan untuk membuat proyek.",
+    });
+  }
+
+  if (!boleh(p, "project:buat")) {
+    return problem(403, "Forbidden", {
+      detail: "Anda tidak memiliki izin untuk membuat proyek.",
+    });
+  }
+
   const json = await bacaJson(request);
   if (!json.ok) {
     return json.res;
@@ -62,7 +77,10 @@ export async function POST(request: Request) {
 
   try {
     const project = await prisma.project.create({
-      data: parsed.data,
+      data: {
+        ...parsed.data,
+        pemilikId: p.id,
+      },
     });
 
     revalidateTag("projects", "max");

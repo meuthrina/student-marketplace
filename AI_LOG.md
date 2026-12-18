@@ -1009,3 +1009,66 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - Direfactor (10 rute redirect + 1 kanonikal + 1 context): `app/(auth)/login/page.tsx` → `/masuk`, `app/(auth)/register/page.tsx` → `/daftar`, `app/(auth)/auth/verify-student/page.tsx` → `/verifikasi-mahasiswa`, `app/about/page.tsx` → `/tentang`, `app/profile/page.tsx` → `/profil`, `app/services/page.tsx` → `/cari-jasa`, `app/services/[id]/page.tsx` → `/cari-jasa/[id]` (implementasi dipindahkan ke `app/cari-jasa/[id]/page.tsx`), `app/jasa-detail/page.tsx` → `/cari-jasa`, `app/client/dashboard/page.tsx` → `/pesanan`, `app/client/projects/create/page.tsx` → `/posting-proyek`, serta penghapusan `toggleRole`/`setActiveRole`/`legacyRole` di `contexts/RoleContext.tsx`.
 - **Deskripsi Perubahan & Alasan Teknis:** Menghapus kode mati dan duplikasi rute agar codebase selaras dengan arsitektur Unified Account dan rute kanonikal bahasa Indonesia tanpa menyentuh zona dilindungi 3 mata kuliah.
 - **Korelasi Mata Kuliah:** Pengembangan Aplikasi Web (struktur rute App Router & kebersihan kode), Kriptografi (menjaga integritas `lib/crypto/**`), Keamanan Siber (menjaga `lib/session.ts`, `proxy.ts`, `security/**`).
+
+## 2026-12-18 13:37 WIB — Konfigurasi Better Auth & Skema Prisma (Modul 10 Bagian 1)
+- **Komponen / Berkas yang Dimodifikasi:**
+  - `.env.example` (penambahan `BETTER_AUTH_SECRET=` dan `BETTER_AUTH_URL=`)
+  - `README.md` (pencatatan `better-auth@1.7.30`)
+  - `lib/auth.ts` (konfigurasi `betterAuth` + `prismaAdapter` + `nextCookies()`)
+  - `app/api/auth/[...all]/route.ts` (handler `GET` & `POST` via `toNextJsHandler(auth)`)
+  - `prisma/schema.prisma` (penambahan model `User`, `Session`, `Account`, `Verification` serta relasi opsional `pemilikId`/`pemilik` pada `Project`)
+  - `prisma/jadikan-admin.ts` (skrip CLI penetapan peran `PENGGUNA` | `MAHASISWA` | `ADMIN`)
+- **Deskripsi Perubahan & Alasan Teknis:**
+  - Menyiapkan fondasi autentikasi email/kata sandi dengan `better-auth@1.7.30` yang terhubung ke PostgreSQL melalui Prisma adapter.
+  - Mengunci `user.additionalFields.role` dengan `input: false` dan nilai bawaan `"PENGGUNA"` untuk mencegah eskalasi hak akses (*privilege escalation*) dari API/formulir registrasi publik.
+  - Menambahkan relasi pemilik opsional (`pemilikId`) pada `Project` agar kompatibel dengan data seed lama.
+- **Korelasi Mata Kuliah:**
+  - **Web:** Integrasi Auth App Router (`toNextJsHandler`, `nextCookies`) dan pemodelan relasi Prisma.
+  - **Kripto:** Pengelolaan rahasia `BETTER_AUTH_SECRET` untuk penandatanganan sesi/token.
+  - **Keamanan Siber:** Pencegahan *Mass Assignment* / *Privilege Escalation* (`input: false` pada `role`) serta kontrol perubahan peran hanya melalui skrip server lokal (`prisma/jadikan-admin.ts`).
+
+## 2026-12-18 13:45 WIB — Otorisasi RBAC, DAL, Proteksi Halaman, Server Actions & API v1 (Modul 10 Bagian 2, 3, 4)
+- **Komponen / Berkas yang Dimodifikasi:**
+  - `lib/otorisasi.ts` (matriks akses `IZIN`, helper `boleh()`, dan `cakupanProyek()`)
+  - `lib/dal.ts` (Data Access Layer dengan `ambilSesi` dan `sesiWajib()`)
+  - `proxy.ts` (pengalihan optimistik menggunakan `getSessionCookie` pada rute privat)
+  - `lib/layanan/projects.ts` (penambahan `daftarProyekMilik`, `buatProyekMilik`, `ubahProyekMilik`, `hapusProyekMilik`)
+  - `app/(auth)/actions.ts` (migrasi ke `auth.api.signInEmail`, `signUpEmail`, `signOut`, pesan galat netral, `redirect()` di luar `try...catch`)
+  - `app/client/projects/actions.ts` (penegakan `ambilSesi()`, `boleh(p, "project:buat")`, dan helper kepemilikan)
+  - `app/proyek-saya/page.tsx` (proteksi `sesiWajib()` dan `daftarProyekMilik()`)
+  - `app/admin/page.tsx` & `app/admin/AdminClient.tsx` (proteksi `sesiWajib()` dan `boleh(p, "pengguna:lihat")` di dalam `<Suspense>`)
+  - `app/api/v1/projects/route.ts` (proteksi `POST` dengan `401`/`403` dan `pemilikId` dari sesi)
+  - `app/api/v1/projects/[id]/route.ts` (proteksi `PATCH` dan `DELETE` berbasis `cakupanProyek(p)`)
+  - `app/api/v1/projects/[id]/bids/route.ts` (proteksi `GET` berbasis `cakupanProyek(p)`)
+  - `app/api/v1/pengguna/route.ts` (endpoint baru `GET` khusus `ADMIN` dengan DTO minimal)
+- **Deskripsi Perubahan & Alasan Teknis:**
+  - Menerapkan kontrol akses *deny by default* dan *least privilege* pada seluruh lapisan (Proxy optimistik, DAL, Server Components, Server Actions, dan REST API v1).
+  - Mencegah IDOR (*Insecure Direct Object Reference*) dengan menyaring mutasi/kueri melalui `cakupanProyek(p)` dan mengembalikan `404` saat objek bukan milik pengguna.
+- **Korelasi Mata Kuliah:**
+  - **Web:** Data Access Layer (`cache`), Next.js 16 `proxy.ts`, Server Actions, dan Route Handlers v1.
+  - **Kripto:** Validasi sesi terautentikasi melalui Better Auth.
+  - **Keamanan Siber:** Mitigasi OWASP Broken Access Control (A01), IDOR, Mass Assignment, dan Information Disclosure (DTO minimal & pesan login netral).
+
+## 2026-12-18 13:55 WIB — Uji Akses Tidak Sah dengan Vitest (Modul 10 Bagian 5)
+- **Komponen / Berkas yang Dimodifikasi:**
+  - `tests/data-uji.ts` (fixture pengguna sintetis `A`, `B`, `MHS`, `ADMIN` dan `buatDataUji()` dengan guard `studance_test`)
+  - `tests/api/projects.test.ts` (mock `server-only` & `@/lib/dal`, setel `ambilSesi` ke `ADMIN` pada `beforeEach`)
+  - `tests/api/projects-id.test.ts` (mock `server-only` & `@/lib/dal`, setel `ambilSesi` ke `ADMIN` pada `beforeEach`)
+  - `tests/api/akses-proyek.test.ts` (13 kasus uji kontrol akses & IDOR pada `PATCH/DELETE /api/v1/projects/{id}` dan `GET /api/v1/pengguna`)
+  - `tests/aksi/akses-proyek-aksi.test.ts` (3 kasus uji kontrol akses & IDOR langsung pada Server Action `hapusProyek`)
+- **Deskripsi Perubahan & Alasan Teknis:**
+  - Memastikan setiap rute API v1 dan Server Action mutasi proyek teruji terhadap skenario tanpa sesi (`401`), IDOR lintas pengguna (`404` / ditolak), eskalasi peran (`403`), serta akses sah pemilik dan `ADMIN`.
+- **Korelasi Mata Kuliah:**
+  - **Web:** Pengujian integrasi Route Handler & Server Action menggunakan Vitest.
+  - **Kripto:** —
+  - **Keamanan Siber:** Verifikasi otomatis kontrol akses (*Broken Access Control* / IDOR) pada basis data terisolasi `studance_test`.
+
+## 2026-12-18 14:02 WIB — Perbaikan Tes Projects & Penyusunan Dokumen Teknis Modul 10
+- **Komponen / Berkas yang Dimodifikasi:**
+  - `tests/api/projects.test.ts` (menambahkan `prisma.user.upsert` untuk akun `ADMIN` pada `beforeEach` agar tidak terkena `Project_pemilikId_fkey`)
+  - `docs/keamanan.md` (rujukan Matriks Akses Studance lintas Modul 10–12)
+  - `docs/praktikum/modul-10.md` (Dokumen Teknis Modul 10 lengkap sesuai kerangka resmi Bagian H)
+- **Deskripsi Perubahan & Alasan Teknis:**
+  - Menyelesaikan kendala *foreign key constraint* pada tes `POST /api/v1/projects` dan mendokumentasikan seluruh arsitektur autentikasi, otorisasi, serta bukti uji akses tidak sah.
+- **Korelasi Mata Kuliah:**
+  - **Web / Kripto / Keamanan Siber:** Dokumentasi teknis terintegrasi Modul 10.

@@ -59,7 +59,8 @@ Platform Studance pada Milestone **v0.2** telah bertransformasi penuh dari antar
    - Menangani pencegahan masukan ilegal (bypassing DevTools, angka negatif, teks kosong) dan aturan semantik lanjutan via `.superRefine()`.
    - Mengembalikan galat per-kolom terstruktur (`formatZodErrors`) yang langsung dihubungkan ke atribut aksesibilitas WAI-ARIA (`aria-invalid`, `aria-describedby`, `<p role="alert">`).
 
-4. **Pengelolaan Sesi Kriptografis (Stateless Signed Cookie):**
+4. **Pengelolaan Sesi & Autentikasi:**
+   - Menggunakan **`better-auth@1.7.30`** (`betterAuth` + `prismaAdapter` + `nextCookies`) untuk autentikasi email/kata sandi dan pengelolaan sesi terintegrasi dengan PostgreSQL.
    - Mengimplementasikan token JWT dengan algoritma tanda tangan digital **HMAC-SHA256 (HS256)** via pustaka industri `jose` di [`lib/session.ts`](lib/session.ts).
    - Pengerasan cookie sesi dengan atribut `httpOnly: true`, `secure: production`, `sameSite: "lax"`, dan umur kedaluwarsa 8 jam (28.800 detik).
 

@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/dal", () => ({
+  ambilSesi: vi.fn(),
+}));
 vi.mock("next/cache", () => ({
   revalidateTag: vi.fn(),
   cacheLife: vi.fn(),
@@ -9,7 +12,9 @@ vi.mock("next/cache", () => ({
 
 import { revalidateTag } from "next/cache";
 import { GET, POST } from "@/app/api/v1/projects/route";
+import { ambilSesi } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
+import { ADMIN } from "@/tests/data-uji";
 
 const URL_PROJECTS = "http://localhost/api/v1/projects";
 
@@ -42,8 +47,21 @@ beforeEach(async () => {
     throw new Error("Bahaya: DATABASE_URL tidak mengarah ke studance_test!");
   }
 
+  vi.mocked(ambilSesi).mockResolvedValue(ADMIN);
+
   await prisma.bid.deleteMany();
   await prisma.project.deleteMany();
+
+  await prisma.user.upsert({
+    where: { id: ADMIN.id },
+    update: { role: ADMIN.peran },
+    create: {
+      id: ADMIN.id,
+      name: "Admin Uji",
+      email: "uji-admin@contoh.test",
+      role: ADMIN.peran,
+    },
+  });
 
   await prisma.project.createMany({
     data: [

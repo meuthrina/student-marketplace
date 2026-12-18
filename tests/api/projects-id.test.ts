@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/dal", () => ({
+  ambilSesi: vi.fn(),
+}));
 vi.mock("next/cache", () => ({
   revalidateTag: vi.fn(),
   cacheLife: vi.fn(),
@@ -10,7 +13,9 @@ vi.mock("next/cache", () => ({
 import { revalidateTag } from "next/cache";
 import { DELETE, GET, PATCH } from "@/app/api/v1/projects/[id]/route";
 import { GET as GET_BIDS } from "@/app/api/v1/projects/[id]/bids/route";
+import { ambilSesi } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
+import { ADMIN } from "@/tests/data-uji";
 
 const ID_TIDAK_ADA = "cm3x9tidakada000000000001";
 
@@ -35,6 +40,8 @@ beforeEach(async () => {
   if (!process.env.DATABASE_URL?.includes("studance_test")) {
     throw new Error("Bahaya: DATABASE_URL tidak mengarah ke studance_test!");
   }
+
+  vi.mocked(ambilSesi).mockResolvedValue(ADMIN);
 
   await prisma.bid.deleteMany();
   await prisma.project.deleteMany();
