@@ -999,3 +999,13 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - **Pengembangan Aplikasi Web:** Penyelesaian seluruh rute App Router Next.js 16, pembungkusan `useSearchParams()` dengan `<Suspense>` agar kompatibel penuh dengan prerendering Cache Components saat `next build`, serta pemeliharaan suite uji Vitest.
   - **Kriptografi:** Konsistensi tampilan tanda terima hash SHA-256 pada halaman `/proyek-saya` dan status verifikasi `.ac.id` HMAC-SHA256 lintas halaman.
   - **Keamanan Komputasi & Siber:** Penegakan kontrol akses RBAC *fail-closed* pada `/admin` dan `/etalase-saya`, kepatuhan penuh pada batasan MVP (simulasi Mock Escrow di `/dompet` & `/pesanan`, diskusi berbasis form statis tanpa WebSocket di `/chat`).
+
+
+---
+
+### 2026-12-18 07:15 WIB — Pembersihan Dead Code & Konsolidasi Rute Duplikat
+- **Komponen / Berkas yang Dimodifikasi:**
+  - Dihapus (15 file orphan): `app/projects/actions.ts`, `components/features/home/CatalogResults.tsx`, `components/features/home/ScopeFilterBar.tsx`, `components/features/profile/ProfileHeaderCard.tsx`, `components/features/projects/ProjectActionCard.tsx`, `components/features/projects/ProjectMainCard.tsx`, `components/features/projects/ProposalModal.tsx`, `components/features/services/ServiceSidebarCards.tsx`, `components/layout/NavbarSearchBar.tsx`, `components/ui/index.ts`, `hooks/index.ts`, `lib/serverData.ts`, `lib/sesi.ts`, `lib/status-form.ts`, `lib/validations/project.tsx`.
+  - Direfactor (10 rute redirect + 1 kanonikal + 1 context): `app/(auth)/login/page.tsx` → `/masuk`, `app/(auth)/register/page.tsx` → `/daftar`, `app/(auth)/auth/verify-student/page.tsx` → `/verifikasi-mahasiswa`, `app/about/page.tsx` → `/tentang`, `app/profile/page.tsx` → `/profil`, `app/services/page.tsx` → `/cari-jasa`, `app/services/[id]/page.tsx` → `/cari-jasa/[id]` (implementasi dipindahkan ke `app/cari-jasa/[id]/page.tsx`), `app/jasa-detail/page.tsx` → `/cari-jasa`, `app/client/dashboard/page.tsx` → `/pesanan`, `app/client/projects/create/page.tsx` → `/posting-proyek`, serta penghapusan `toggleRole`/`setActiveRole`/`legacyRole` di `contexts/RoleContext.tsx`.
+- **Deskripsi Perubahan & Alasan Teknis:** Menghapus kode mati dan duplikasi rute agar codebase selaras dengan arsitektur Unified Account dan rute kanonikal bahasa Indonesia tanpa menyentuh zona dilindungi 3 mata kuliah.
+- **Korelasi Mata Kuliah:** Pengembangan Aplikasi Web (struktur rute App Router & kebersihan kode), Kriptografi (menjaga integritas `lib/crypto/**`), Keamanan Siber (menjaga `lib/session.ts`, `proxy.ts`, `security/**`).
