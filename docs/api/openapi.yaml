@@ -1,542 +1,1446 @@
 openapi: 3.1.0
 info:
   title: Studance REST API
-  version: 0.3.0
-  description: |
-    RESTful API v1 untuk platform marketplace freelance mahasiswa Studance.
-    Seluruh respons galat menggunakan format standar **Problem Details for HTTP APIs (RFC 9457)** dengan media type `application/problem+json`.
+  version: 1.0.0
+  description: >
+    Kontrak RESTful API untuk **Studance — Dual-Mechanism Student Marketplace**
+    (Katalog Jasa & Papan Proyek). Seluruh endpoint bisnis menggunakan mata uang
+    bilangan bulat **IDR**, validasi server **Zod 4**, otorisasi RBAC/Anti-IDOR
+    di `lib/dal/`, serta respons galat terstandar **RFC 9457 (`application/problem+json`)**
+    tanpa mengekspos *stack trace* atau skema basis data.
+  contact:
+    name: Iman Dwi Satrio (NIM 105224029 — Ilmu Komputer Universitas Pertamina)
   license:
     name: MIT
-    url: https://opensource.org/licenses/MIT
+    identifier: MIT
 
 servers:
   - url: http://localhost:3000/api/v1
-    description: Server pengembangan lokal
-
-security: []
+    description: Lingkungan Pengembangan Lokal
+  - url: https://studance.example.ac.id/api/v1
+    description: Lingkungan Produksi (TLS 1.3 + HSTS)
 
 tags:
-  - name: Projects
-    description: Operasi CRUD dan paginasi untuk entitas Project.
-  - name: Bids
-    description: Operasi pembacaan daftar penawaran (Bid) pada suatu Project.
-  - name: External
-    description: Konsumsi layanan eksternal referensi dari server (kurs mata uang USD ke IDR).
+  - name: Jasa
+    description: Katalog jasa mahasiswa, CRUD etalase, dan pengajuan Request Scope (K-01 s.d. K-03).
+  - name: Proyek
+    description: Papan proyek (Umum & Internal Kampus) dan Sealed Proposal Vault AES-256-GCM (K-04, K-05).
+  - name: Pesanan
+    description: Checkout Proteksi Dana, unggah deliverables, persetujuan ACC (Ed25519), dan komplain (K-09 s.d. K-11).
+  - name: Dompet
+    description: Buku besar Proteksi Dana (Saldo Aktif, Dana Ditahan, Refund) dan penarikan saldo (K-09).
+  - name: Verifikasi
+    description: Verifikasi mahasiswa hibrida via OTP .ac.id (HMAC-SHA256) dan foto KTM terenkripsi (K-08).
+  - name: Portofolio
+    description: Verifikasi publik bukti penyelesaian pesanan bertanda tangan digital Ed25519 (K-11).
+  - name: Berkas
+    description: Authorized streaming berkas privat dari volume DS3 di luar direktori public/ (K-06, K-08, K-10).
 
 paths:
-  /projects:
+  # ==========================================================================
+  # 1. KATALOG JASA (K-01 s.d. K-03)
+  # ==========================================================================
+  /jasa:
     get:
-      tags:
-        - Projects
-      summary: Ambil daftar proyek dengan paginasi dan filter kategori
-      operationId: listProjects
+      operationId: listJasa
+      summary: Daftar katalog jasa mahasiswa (Guest Browsing)
+      description: Mengembalikan daftar jasa aktif dengan filter kategori, kata kunci, dan rentang harga IDR.
+      tags: [Jasa]
       parameters:
-        - name: halaman
+        - name: q
           in: query
-          required: false
-          description: Nomor halaman (mulai dari 1).
+          description: Kata kunci pencarian judul atau deskripsi jasa.
           schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: batas
-          in: query
-          required: false
-          description: Jumlah data per halaman (maksimal 50).
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 50
-            default: 10
+            type: string
+            maxLength: 100
         - name: kategori
           in: query
-          required: false
-          description: Filter berdasarkan kategori proyek.
+          description: Filter kategori layanan.
           schema:
-            $ref: '#/components/schemas/KategoriProyek'
+            type: string
+        - name: hargaMin
+          in: query
+          description: Batas minimum harga paket dasar (IDR).
+          schema:
+            type: integer
+            minimum: 0
+        - name: hargaMax
+          in: query
+          description: Batas maksimum harga paket dasar (IDR).
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
       responses:
-        '200':
-          description: Daftar proyek beserta metadata paginasi berhasil diambil.
+        "200":
+          description: Daftar jasa berhasil dimuat.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HalamanProject'
-        '400':
-          $ref: '#/components/responses/Problem'
-        '500':
-          $ref: '#/components/responses/Problem'
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ServiceSummary"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
     post:
-      tags:
-        - Projects
-      summary: Buat proyek baru
-      operationId: createProject
+      operationId: createJasa
+      summary: Publikasikan layanan jasa baru (Mahasiswa Terverifikasi)
+      description: Memerlukan akun dengan `studentStatus = VERIFIED`. Minimal 1 paket harga (Basic/Standard/Premium).
+      tags: [Jasa]
+      security:
+        - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ProjectBaru'
+              $ref: "#/components/schemas/CreateServiceRequest"
       responses:
-        '201':
-          description: Proyek baru berhasil dibuat.
-          headers:
-            Location:
-              description: URI resource proyek yang baru dibuat.
-              required: true
-              schema:
-                type: string
-                example: /api/v1/projects/cm3abc123def456ghi789jkl0
+        "201":
+          description: Layanan jasa berhasil dibuat.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DetailProject'
-        '400':
-          $ref: '#/components/responses/Problem'
-        '422':
-          $ref: '#/components/responses/Problem'
-        '500':
-          $ref: '#/components/responses/Problem'
+                $ref: "#/components/schemas/ServiceDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
-  /projects/{id}:
+  /jasa/{id}:
     parameters:
-      - $ref: '#/components/parameters/IdProject'
-
+      - $ref: "#/components/parameters/ResourceId"
     get:
-      tags:
-        - Projects
-      summary: Ambil detail satu proyek berdasarkan ID
-      operationId: getProjectById
+      operationId: getJasaById
+      summary: Detail layanan jasa beserta paket harga
+      tags: [Jasa]
       responses:
-        '200':
+        "200":
+          description: Detail jasa ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceDetail"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+    patch:
+      operationId: updateJasa
+      summary: Perbarui layanan jasa milik sendiri
+      description: Ditegakkan anti-IDOR; hanya pemilik jasa atau ADMIN yang diizinkan mengubah.
+      tags: [Jasa]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateServiceRequest"
+      responses:
+        "200":
+          description: Layanan jasa berhasil diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+    delete:
+      operationId: deleteJasa
+      summary: Hapus layanan jasa milik sendiri
+      tags: [Jasa]
+      security:
+        - cookieAuth: []
+      responses:
+        "204":
+          description: Layanan jasa berhasil dihapus.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /jasa/{id}/request-scope:
+    parameters:
+      - $ref: "#/components/parameters/ResourceId"
+    post:
+      operationId: createRequestScope
+      summary: Ajukan Request Scope pra-checkout ke penyedia jasa
+      description: Membuka atau melanjutkan utas `/chat` terkait jasa dengan rincian kebutuhan minimal 20 karakter.
+      tags: [Jasa]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestScopeText]
+              additionalProperties: false
+              properties:
+                servicePackageId:
+                  type: string
+                  description: ID paket referensi (opsional).
+                requestScopeText:
+                  type: string
+                  minLength: 20
+                  maxLength: 2000
+                  description: Rincian kebutuhan proyek/jasa sebelum checkout.
+      responses:
+        "201":
+          description: Utas diskusi Request Scope berhasil dibuat.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [threadId, serviceId, createdAt]
+                properties:
+                  threadId:
+                    type: string
+                  serviceId:
+                    type: string
+                  createdAt:
+                    type: string
+                    format: date-time
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  # ==========================================================================
+  # 2. PAPAN PROYEK & SEALED PROPOSAL VAULT (K-04, K-05)
+  # ==========================================================================
+  /proyek:
+    get:
+      operationId: listProyek
+      summary: Daftar proyek terbuka (Umum & Internal Kampus)
+      description: Proyek `CAMPUS_ONLY` hanya menampilkan status keterbukaan sesuai domain kampus pengguna.
+      tags: [Proyek]
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: kategori
+          in: query
+          schema:
+            type: string
+        - name: visibilitas
+          in: query
+          schema:
+            $ref: "#/components/schemas/ProjectVisibility"
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Daftar proyek berhasil dimuat.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ProjectSummary"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+    post:
+      operationId: createProyek
+      summary: Publikasikan proyek baru beserta deposit Proteksi Dana pra-order
+      description: >
+        Menahan dana anggaran di `Wallet.heldBalanceIdr` secara atomik (`PROJECT_DEPOSIT_HOLD`).
+        Jika `visibility = CAMPUS_ONLY`, `targetCampusDomain` wajib diisi.
+      tags: [Proyek]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProjectRequest"
+      responses:
+        "201":
+          description: Proyek berhasil dipublikasikan dan deposit pra-order ditahan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /proyek/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceId"
+    get:
+      operationId: getProyekById
+      summary: Detail proyek (dan daftar proposal terdekripsi khusus pemilik proyek)
+      tags: [Proyek]
+      responses:
+        "200":
           description: Detail proyek ditemukan.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DetailProject'
-        '400':
-          $ref: '#/components/responses/Problem'
-        '404':
-          $ref: '#/components/responses/Problem'
-        '500':
-          $ref: '#/components/responses/Problem'
+                $ref: "#/components/schemas/ProjectDetail"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
     patch:
-      tags:
-        - Projects
-      summary: Perbarui sebagian data proyek
-      operationId: updateProjectById
+      operationId: updateProyek
+      summary: Perbarui proyek milik sendiri
+      tags: [Proyek]
+      security:
+        - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ProjectUbah'
+              $ref: "#/components/schemas/UpdateProjectRequest"
       responses:
-        '200':
+        "200":
           description: Proyek berhasil diperbarui.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DetailProject'
-        '400':
-          $ref: '#/components/responses/Problem'
-        '404':
-          $ref: '#/components/responses/Problem'
-        '422':
-          $ref: '#/components/responses/Problem'
-        '500':
-          $ref: '#/components/responses/Problem'
+                $ref: "#/components/schemas/ProjectSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
     delete:
-      tags:
-        - Projects
-      summary: Hapus proyek berdasarkan ID
-      operationId: deleteProjectById
+      operationId: deleteProyek
+      summary: Batalkan/hapus proyek yang belum memiliki pesanan berjalan (refund deposit)
+      tags: [Proyek]
+      security:
+        - cookieAuth: []
       responses:
-        '204':
-          description: Proyek berhasil dihapus (tanpa konten).
-        '400':
-          $ref: '#/components/responses/Problem'
-        '404':
-          $ref: '#/components/responses/Problem'
-        '409':
-          $ref: '#/components/responses/Problem'
-        '500':
-          $ref: '#/components/responses/Problem'
+        "204":
+          description: Proyek dibatalkan dan deposit pra-order dikembalikan.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
-  /projects/{id}/bids:
+  /proyek/{id}/proposal:
     parameters:
-      - $ref: '#/components/parameters/IdProject'
-
-    get:
-      tags:
-        - Bids
-      summary: Ambil daftar penawaran (Bid) milik suatu proyek
-      operationId: listProjectBids
+      - $ref: "#/components/parameters/ResourceId"
+    post:
+      operationId: submitProposal
+      summary: Ajukan proposal proyek (Sealed Proposal Vault AES-256-GCM)
+      description: >
+        Khusus Mahasiswa Terverifikasi. Untuk proyek `CAMPUS_ONLY`, domain kampus mahasiswa
+        wajib cocok dengan `targetCampusDomain`. Payload proposal dienkripsi `AES-256-GCM`
+        dengan subkunci HKDF `proposal-encryption` dan AAD `proposal|proyek:{projectId}|student:{studentId}` (ADR-03).
+      tags: [Proyek]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bidAmountIdr, durationDays, strategyPitch]
+              additionalProperties: false
+              properties:
+                bidAmountIdr:
+                  type: integer
+                  minimum: 10000
+                  description: Nominal penawaran biaya dalam IDR.
+                durationDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+                strategyPitch:
+                  type: string
+                  minLength: 30
+                  maxLength: 5000
+                attachmentFileId:
+                  type: [string, "null"]
       responses:
-        '200':
-          description: Daftar penawaran proyek berhasil diambil (terurut terbaru).
+        "201":
+          description: Proposal berhasil dienkripsi dan disimpan.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DaftarBid'
-        '400':
-          $ref: '#/components/responses/Problem'
-        '404':
-          $ref: '#/components/responses/Problem'
-        '500':
-          $ref: '#/components/responses/Problem'
+                type: object
+                required: [proposalId, projectId, status, keyVersion, createdAt]
+                properties:
+                  proposalId:
+                    type: string
+                  projectId:
+                    type: string
+                  status:
+                    type: string
+                    enum: [SUBMITTED]
+                  keyVersion:
+                    type: string
+                  createdAt:
+                    type: string
+                    format: date-time
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
-  /kurs:
-    get:
-      tags:
-        - External
-      summary: Ambil kurs referensi USD ke IDR terbaru
-      operationId: ambilKurs
+  # ==========================================================================
+  # 3. PESANAN & RUANG KERJA (K-09 s.d. K-11)
+  # ==========================================================================
+  /pesanan:
+    post:
+      operationId: createPesanan
+      summary: Buat pesanan baru (Checkout Katalog Jasa atau Seleksi Proposal Proyek)
+      description: >
+        Jika `orderType = SERVICE`, wajib mengisi `serviceId` & `servicePackageId` dan dana ditahan via
+        `SERVICE_CHECKOUT_HOLD`. Jika `orderType = PROJECT`, wajib mengisi `projectId` & `proposalId`
+        serta mengalokasikan deposit pra-order (`ALLOCATED_TO_ORDER`).
+      tags: [Pesanan]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [orderType, serviceId, servicePackageId]
+                  additionalProperties: false
+                  properties:
+                    orderType:
+                      type: string
+                      const: SERVICE
+                    serviceId:
+                      type: string
+                    servicePackageId:
+                      type: string
+                - type: object
+                  required: [orderType, projectId, proposalId]
+                  additionalProperties: false
+                  properties:
+                    orderType:
+                      type: string
+                      const: PROJECT
+                    projectId:
+                      type: string
+                    proposalId:
+                      type: string
       responses:
-        '200':
-          description: Data kurs referensi USD ke IDR berhasil diambil.
+        "201":
+          description: Pesanan berhasil dibuat dengan status PAID_HELD.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /pesanan/{id}/deliverables:
+    parameters:
+      - $ref: "#/components/parameters/ResourceId"
+    patch:
+      operationId: uploadDeliverables
+      summary: Unggah hasil kerja (deliverables) oleh penyedia jasa
+      description: >
+        Memvalidasi ekstensi allowlist dan magic bytes berkas, menyimpan di volume privat DS3,
+        menghitung digest `SHA-256`, serta mengubah status pesanan ke `DELIVERED`.
+      tags: [Pesanan]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, deliverableNote]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Berkas deliverables (.pdf, .png, .jpg).
+                deliverableNote:
+                  type: string
+                  minLength: 10
+                  maxLength: 2000
+      responses:
+        "200":
+          description: Deliverables berhasil diunggah dan di-hash SHA-256.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /pesanan/{id}/acc:
+    parameters:
+      - $ref: "#/components/parameters/ResourceId"
+    patch:
+      operationId: approveOrderAcc
+      summary: Persetujuan ACC/Approve klien (pencairan Proteksi Dana + tanda tangan Ed25519)
+      description: >
+        Hanya klien pemilik pesanan yang dapat memanggil saat status `DELIVERED`.
+        Menjalankan transaksi atomik pencairan `ORDER_RELEASE_ACC` dan menerbitkan
+        `CompletionProof` bertanda tangan digital **Ed25519** (ADR-04).
+      tags: [Pesanan]
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Pesanan disetujui, dana dicairkan, dan bukti portofolio Ed25519 diterbitkan.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order, completionProof]
+                properties:
+                  order:
+                    $ref: "#/components/schemas/OrderDetail"
+                  completionProof:
+                    $ref: "#/components/schemas/CompletionProofSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /pesanan/{id}/komplain:
+    parameters:
+      - $ref: "#/components/parameters/ResourceId"
+    post:
+      operationId: openOrderDispute
+      summary: Buka tiket komplain/sengketa pesanan untuk Admin Mediator
+      description: Membekukan pencairan Proteksi Dana (status `DISPUTED`) hingga Admin Mediator memutuskan.
+      tags: [Pesanan]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  minLength: 20
+                  maxLength: 2000
+      responses:
+        "201":
+          description: Tiket sengketa berhasil dibuka.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [disputeId, orderId, status, createdAt]
+                properties:
+                  disputeId:
+                    type: string
+                  orderId:
+                    type: string
+                  status:
+                    type: string
+                    enum: [OPEN]
+                  createdAt:
+                    type: string
+                    format: date-time
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  # ==========================================================================
+  # 4. DOMPET & PROTEKSI DANA (K-09)
+  # ==========================================================================
+  /dompet:
+    get:
+      operationId: getWalletSummary
+      summary: Ringkasan saldo Proteksi Dana dan riwayat mutasi pengguna
+      tags: [Dompet]
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Ringkasan dompet dan riwayat mutasi berhasil dimuat.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [
+                    activeBalanceIdr,
+                    heldBalanceIdr,
+                    refundBalanceIdr,
+                    transactions,
+                  ]
+                properties:
+                  activeBalanceIdr:
+                    type: integer
+                    minimum: 0
+                  heldBalanceIdr:
+                    type: integer
+                    minimum: 0
+                  refundBalanceIdr:
+                    type: integer
+                    minimum: 0
+                  transactions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WalletTransactionItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /dompet/withdraw:
+    post:
+      operationId: withdrawWalletBalance
+      summary: Ajukan penarikan Saldo Aktif (atomik, tolak saldo negatif)
+      tags: [Dompet]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountIdr, destinationNote]
+              additionalProperties: false
+              properties:
+                amountIdr:
+                  type: integer
+                  minimum: 10000
+                  description: Nominal penarikan dalam IDR (wajib positif dan <= activeBalanceIdr).
+                destinationNote:
+                  type: string
+                  minLength: 5
+                  maxLength: 200
+      responses:
+        "201":
+          description: Penarikan saldo berhasil dicatat secara atomik.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletTransactionItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  # ==========================================================================
+  # 5. VERIFIKASI MAHASISWA HIBRIDA (K-08)
+  # ==========================================================================
+  /verifikasi/otp:
+    post:
+      operationId: processCampusOtp
+      summary: Kirim atau verifikasi kode OTP email kampus .ac.id (HMAC-SHA256)
+      description: >
+        Mode `REQUEST` membangkitkan OTP 6-digit via CSPRNG dan menyimpan `HMAC-SHA256` (TTL 15 menit).
+        Mode `VERIFY` memvalidasi OTP secara konstan waktu (`timingSafeEqual`, single-use) dan langsung
+        mengaktifkan status `VERIFIED` (ADR-02).
+      tags: [Verifikasi]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [action, campusEmail]
+                  additionalProperties: false
+                  properties:
+                    action:
+                      type: string
+                      const: REQUEST
+                    campusEmail:
+                      type: string
+                      format: email
+                      pattern: "^[^@\\s]+@[^@\\s]+\\.ac\\.id$"
+                - type: object
+                  required: [action, campusEmail, otpCode]
+                  additionalProperties: false
+                  properties:
+                    action:
+                      type: string
+                      const: VERIFY
+                    campusEmail:
+                      type: string
+                      format: email
+                    otpCode:
+                      type: string
+                      pattern: "^[0-9]{6}$"
+      responses:
+        "200":
+          description: Permintaan atau verifikasi OTP berhasil diproses.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message]
+                properties:
+                  status:
+                    type: string
+                    enum: [OTP_SENT, VERIFIED]
+                  message:
+                    type: string
+                  expiresAt:
+                    type: [string, "null"]
+                    format: date-time
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /verifikasi/ktm:
+    post:
+      operationId: uploadKtmVerification
+      summary: Unggah foto KTM jalur verifikasi cadangan (dienkripsi AES-256-GCM)
+      description: >
+        Memvalidasi magic bytes (.png/.jpg/.pdf), mengenkripsi berkas dengan `AES-256-GCM`
+        (subkunci HKDF `ktm-encryption`, AAD `ktm|user:{userId}|req:{verificationId}`),
+        menyimpan di luar `public/` (DS3), dan mengubah status ke `PENDING_VALIDATION` (ADR-03).
+      tags: [Verifikasi]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [ktmFile, campusName, campusDomain, nim]
+              properties:
+                ktmFile:
+                  type: string
+                  format: binary
+                campusName:
+                  type: string
+                  minLength: 3
+                  maxLength: 120
+                campusDomain:
+                  type: string
+                  pattern: "^[a-z0-9.-]+\\.ac\\.id$"
+                nim:
+                  type: string
+                  minLength: 5
+                  maxLength: 30
+      responses:
+        "201":
+          description: Pengajuan verifikasi KTM terenkripsi berhasil masuk antrean Admin Validator.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verificationId, status, createdAt]
+                properties:
+                  verificationId:
+                    type: string
+                  status:
+                    type: string
+                    enum: [PENDING]
+                  createdAt:
+                    type: string
+                    format: date-time
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  # ==========================================================================
+  # 6. VERIFIKASI PORTOFOLIO PUBLIK (K-11, ADR-04)
+  # ==========================================================================
+  /portofolio/verifikasi:
+    post:
+      operationId: verifyPortfolioProof
+      summary: Verifikasi publik bukti penyelesaian pesanan (Ed25519 + SHA-256)
+      description: >
+        Memeriksa `keyId` terhadap daftar pencabutan (`revokedKeyIds`) terlebih dahulu secara *fail-closed*,
+        lalu memverifikasi tanda tangan digital **Ed25519** terhadap `canonicalPayload` dan
+        kecocokan `deliverableSha256` (ADR-04).
+      tags: [Portofolio]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [proofId]
+              additionalProperties: false
+              properties:
+                proofId:
+                  type: string
+                  description: ID `CompletionProof` yang akan diverifikasi.
+                deliverableSha256:
+                  type: string
+                  pattern: "^[a-f0-9]{64}$"
+                  description: Opsional — hash SHA-256 berkas lokal untuk pencocokan silang.
+      responses:
+        "200":
+          description: Hasil verifikasi kriptografis (valid atau gagal tertutup).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [valid, keyId, keyRevoked, reason]
+                properties:
+                  valid:
+                    type: boolean
+                  keyId:
+                    type: string
+                  keyRevoked:
+                    type: boolean
+                  reason:
+                    type: string
+                  signedAt:
+                    type: [string, "null"]
+                    format: date-time
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  # ==========================================================================
+  # 7. BERKAS PRIVAT TEROTORISASI DS3 (K-06, K-08, K-10)
+  # ==========================================================================
+  /berkas/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceId"
+    get:
+      operationId: streamAuthorizedFile
+      summary: Unduh/stream berkas privat DS3 dengan otorisasi ketat
+      description: >
+        Memeriksa sesi dan kepemilikan objek (pemilik berkas, anggota utas `/chat`, pihak pesanan,
+        atau `ADMIN` sesuai konteks). Khusus `KTM_DOCUMENT`, berkas didekripsi `AES-256-GCM`
+        secara *on-the-fly* hanya bagi pemilik atau Admin Validator.
+      tags: [Berkas]
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Aliran biner berkas privat.
           headers:
-            Cache-Control:
-              description: Direktif kontrol cache untuk mencegah penyimpanan respons kurs di peramban dan proxy.
-              required: true
+            X-Content-Type-Options:
               schema:
                 type: string
-                example: no-store
-          content:
-            application/json:
+                const: nosniff
+            Cache-Control:
               schema:
-                $ref: '#/components/schemas/Kurs'
-        '503':
-          $ref: '#/components/responses/Problem'
+                type: string
+                const: private, no-store
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
+# ============================================================================
+# COMPONENTS
+# ============================================================================
 components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: better-auth.session_token
+      description: Sesi terautentikasi Better Auth 1.x (HttpOnly, Secure, SameSite=Lax).
+
   parameters:
-    IdProject:
+    ResourceId:
       name: id
       in: path
       required: true
-      description: ID unik proyek berupa CUID standar Prisma atau ID deterministik seed (`seed-proj-XXX`).
+      description: Pengenal unik entitas (CUID).
       schema:
         type: string
-        pattern: '^(c[a-z0-9]{24,}|seed-proj-\d{3,})$'
-        example: seed-proj-001
+        minLength: 10
+        maxLength: 40
+    PageParam:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    LimitParam:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 12
 
   schemas:
-    KategoriProyek:
-      type: string
-      enum:
-        - Web Development
-        - Mobile Apps
-        - UI/UX Design
-        - Graphic Design
-        - Data & AI
-        - Writing & Translation
-        - Video & Audio
-        - Academic & Tutoring
-
-    StatusProyek:
-      type: string
-      enum:
-        - OPEN
-        - IN_PROGRESS
-        - COMPLETED
-        - CLOSED
-
-    ProjectBaru:
+    ProblemDetails:
       type: object
-      required:
-        - title
-        - category
-        - description
-        - budget
-        - deadline
-      properties:
-        title:
-          type: string
-          minLength: 5
-          maxLength: 100
-          example: Pengembangan Sistem Informasi Inventaris Lab
-        category:
-          $ref: '#/components/schemas/KategoriProyek'
-        description:
-          type: string
-          minLength: 20
-          maxLength: 2000
-          example: Membangun sistem informasi inventaris laboratorium berbasis Next.js App Router dan PostgreSQL.
-        budget:
-          type: integer
-          minimum: 50000
-          maximum: 50000000
-          example: 3500000
-        deadline:
-          type: string
-          format: date-time
-          example: '2026-12-31T23:59:59.000Z'
-        isCampusOnly:
-          type: boolean
-          default: false
-        campusName:
-          type:
-            - string
-            - 'null'
-          minLength: 3
-          maxLength: 120
-          example: Universitas Pertamina
-        skills:
-          type:
-            - string
-            - 'null'
-          maxLength: 300
-          example: Next.js, TypeScript, PostgreSQL
-        status:
-          $ref: '#/components/schemas/StatusProyek'
-
-    ProjectUbah:
-      type: object
-      minProperties: 1
-      properties:
-        title:
-          type: string
-          minLength: 5
-          maxLength: 100
-        category:
-          $ref: '#/components/schemas/KategoriProyek'
-        description:
-          type: string
-          minLength: 20
-          maxLength: 2000
-        budget:
-          type: integer
-          minimum: 50000
-          maximum: 50000000
-        deadline:
-          type: string
-          format: date-time
-        isCampusOnly:
-          type: boolean
-        campusName:
-          type:
-            - string
-            - 'null'
-          minLength: 3
-          maxLength: 120
-        skills:
-          type:
-            - string
-            - 'null'
-          maxLength: 300
-        status:
-          $ref: '#/components/schemas/StatusProyek'
-
-    Project:
-      type: object
-      required:
-        - id
-        - title
-        - category
-        - description
-        - budget
-        - deadline
-        - isCampusOnly
-        - campusName
-        - skills
-        - status
-        - bidsCount
-        - createdAt
-        - updatedAt
-      properties:
-        id:
-          type: string
-          example: seed-proj-001
-        title:
-          type: string
-        category:
-          $ref: '#/components/schemas/KategoriProyek'
-        description:
-          type: string
-        budget:
-          type: integer
-        deadline:
-          type: string
-          format: date-time
-        isCampusOnly:
-          type: boolean
-        campusName:
-          type:
-            - string
-            - 'null'
-        skills:
-          type:
-            - string
-            - 'null'
-        status:
-          $ref: '#/components/schemas/StatusProyek'
-        bidsCount:
-          type: integer
-          minimum: 0
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-
-    DetailProject:
-      type: object
-      required:
-        - data
-      properties:
-        data:
-          $ref: '#/components/schemas/Project'
-
-    HalamanProject:
-      type: object
-      required:
-        - data
-        - meta
-      properties:
-        data:
-          type: array
-          items:
-            $ref: '#/components/schemas/Project'
-        meta:
-          type: object
-          required:
-            - halaman
-            - batas
-            - total
-          properties:
-            halaman:
-              type: integer
-              minimum: 1
-            batas:
-              type: integer
-              minimum: 1
-              maximum: 50
-            total:
-              type: integer
-              minimum: 0
-
-    Bid:
-      type: object
-      required:
-        - id
-        - projectId
-        - studentId
-        - studentName
-        - studentEmail
-        - campusName
-        - bidAmount
-        - durationDays
-        - message
-        - portfolioUrl
-        - status
-        - createdAt
-        - updatedAt
-      properties:
-        id:
-          type: string
-          example: seed-bid-001
-        projectId:
-          type: string
-          example: seed-proj-001
-        studentId:
-          type: string
-          example: mhs-up-001
-        studentName:
-          type: string
-        studentEmail:
-          type: string
-          format: email
-        campusName:
-          type: string
-        bidAmount:
-          type: integer
-        durationDays:
-          type: integer
-        message:
-          type: string
-        portfolioUrl:
-          type:
-            - string
-            - 'null'
-          format: uri
-        status:
-          type: string
-          example: PENDING
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-
-    DaftarBid:
-      type: object
-      required:
-        - data
-      properties:
-        data:
-          type: array
-          items:
-            $ref: '#/components/schemas/Bid'
-
-    Kurs:
-      type: object
-      required:
-        - base
-        - target
-        - kursIdr
-        - tanggal
-      properties:
-        base:
-          type: string
-          example: USD
-        target:
-          type: string
-          enum:
-            - IDR
-          example: IDR
-        kursIdr:
-          type: number
-          exclusiveMinimum: 0
-          example: 16250.5
-        tanggal:
-          type: string
-          format: date
-          example: '2026-12-09'
-
-    Problem:
-      type: object
-      required:
-        - type
-        - title
-        - status
+      description: Standar galat RFC 9457 (application/problem+json).
+      required: [type, title, status, detail]
       properties:
         type:
           type: string
-          format: uri-reference
-          example: about:blank
+          format: uri
+          example: https://studance.local/errors/validation-failed
         title:
           type: string
-          example: Bad Request
+          example: Validasi Masukan Gagal
         status:
           type: integer
-          example: 400
+          example: 422
         detail:
           type: string
+          example: Satu atau lebih kolom masukan tidak memenuhi skema yang ditetapkan.
         instance:
           type: string
+          example: /api/v1/jasa
         errors:
           type: object
-          additionalProperties: true
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+    PaginationMeta:
+      type: object
+      required: [page, limit, totalItems, totalPages]
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        totalItems:
+          type: integer
+        totalPages:
+          type: integer
+
+    PackageTier:
+      type: string
+      enum: [BASIC, STANDARD, PREMIUM]
+
+    ProjectVisibility:
+      type: string
+      enum: [PUBLIC, CAMPUS_ONLY]
+
+    ServicePackageInput:
+      type: object
+      required: [tier, name, description, priceIdr, deliveryDays]
+      additionalProperties: false
+      properties:
+        tier:
+          $ref: "#/components/schemas/PackageTier"
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        description:
+          type: string
+          minLength: 10
+          maxLength: 500
+        priceIdr:
+          type: integer
+          minimum: 10000
+        deliveryDays:
+          type: integer
+          minimum: 1
+          maximum: 180
+        maxRevisions:
+          type: integer
+          minimum: 0
+          maximum: 20
+          default: 2
+
+    CreateServiceRequest:
+      type: object
+      required: [title, category, description, packages]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 5
+          maxLength: 120
+        category:
+          type: string
+          minLength: 2
+          maxLength: 60
+        description:
+          type: string
+          minLength: 20
+          maxLength: 4000
+        packages:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/ServicePackageInput"
+
+    UpdateServiceRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 5
+          maxLength: 120
+        category:
+          type: string
+        description:
+          type: string
+          minLength: 20
+          maxLength: 4000
+        status:
+          type: string
+          enum: [ACTIVE, PAUSED]
+        packages:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/ServicePackageInput"
+
+    ServiceSummary:
+      type: object
+      required:
+        [id, title, slug, category, status, startingPriceIdr, providerName]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        slug:
+          type: string
+        category:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, PAUSED, TAKEDOWN]
+        startingPriceIdr:
+          type: integer
+        providerName:
+          type: string
+        providerCampus:
+          type: [string, "null"]
+        providerAvailable:
+          type: boolean
+
+    ServiceDetail:
+      allOf:
+        - $ref: "#/components/schemas/ServiceSummary"
+        - type: object
+          required: [description, packages]
+          properties:
+            description:
+              type: string
+            packages:
+              type: array
+              items:
+                allOf:
+                  - $ref: "#/components/schemas/ServicePackageInput"
+                  - type: object
+                    required: [id]
+                    properties:
+                      id:
+                        type: string
+
+    CreateProjectRequest:
+      type: object
+      required:
+        [title, category, description, budgetIdr, deadlineAt, visibility]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 5
+          maxLength: 140
+        category:
+          type: string
+        description:
+          type: string
+          minLength: 20
+          maxLength: 5000
+        budgetIdr:
+          type: integer
+          minimum: 25000
+        deadlineAt:
+          type: string
+          format: date-time
+        visibility:
+          $ref: "#/components/schemas/ProjectVisibility"
+        targetCampusDomain:
+          type: [string, "null"]
+          pattern: "^[a-z0-9.-]+\\.ac\\.id$"
+
+    UpdateProjectRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 5
+          maxLength: 140
+        description:
+          type: string
+          minLength: 20
+          maxLength: 5000
+        deadlineAt:
+          type: string
+          format: date-time
+
+    ProjectSummary:
+      type: object
+      required:
+        [
+          id,
+          title,
+          category,
+          budgetIdr,
+          deadlineAt,
+          visibility,
+          status,
+          depositStatus,
+        ]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        category:
+          type: string
+        budgetIdr:
+          type: integer
+        deadlineAt:
+          type: string
+          format: date-time
+        visibility:
+          $ref: "#/components/schemas/ProjectVisibility"
+        targetCampusDomain:
+          type: [string, "null"]
+        status:
+          type: string
+          enum:
+            [
+              OPEN,
+              IN_PROGRESS,
+              COMPLETED,
+              EXPIRED_REFUNDED,
+              CANCELLED,
+              TAKEDOWN,
+            ]
+        depositStatus:
+          type: string
+          enum: [UNPAID, HELD, ALLOCATED_TO_ORDER, REFUNDED]
+
+    ProjectDetail:
+      allOf:
+        - $ref: "#/components/schemas/ProjectSummary"
+        - type: object
+          required: [description, proposalCount]
+          properties:
+            description:
+              type: string
+            proposalCount:
+              type: integer
+
+    OrderDetail:
+      type: object
+      required:
+        [id, orderType, clientId, providerId, amountIdr, status, createdAt]
+      properties:
+        id:
+          type: string
+        orderType:
+          type: string
+          enum: [SERVICE, PROJECT]
+        clientId:
+          type: string
+        providerId:
+          type: string
+        serviceId:
+          type: [string, "null"]
+        servicePackageId:
+          type: [string, "null"]
+        projectId:
+          type: [string, "null"]
+        proposalId:
+          type: [string, "null"]
+        amountIdr:
+          type: integer
+        status:
+          type: string
+          enum:
+            - PAID_HELD
+            - IN_PROGRESS
+            - DELIVERED
+            - REVISION_REQUESTED
+            - COMPLETED_ACC
+            - DISPUTED
+            - REFUNDED
+            - CANCELLED
+        deliverableSha256:
+          type: [string, "null"]
+        approvedAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    CompletionProofSummary:
+      type: object
+      required: [id, orderId, keyId, deliverableSha256, signature, signedAt]
+      properties:
+        id:
+          type: string
+        orderId:
+          type: string
+        keyId:
+          type: string
+        deliverableSha256:
+          type: string
+        signature:
+          type: string
+        signedAt:
+          type: string
+          format: date-time
+
+    WalletTransactionItem:
+      type: object
+      required:
+        [id, type, amountIdr, balanceBeforeIdr, balanceAfterIdr, createdAt]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum:
+            - TOPUP_SIMULATION
+            - PROJECT_DEPOSIT_HOLD
+            - PROJECT_DEPOSIT_REFUND
+            - SERVICE_CHECKOUT_HOLD
+            - ORDER_RELEASE_ACC
+            - ORDER_DISPUTE_REFUND
+            - WITHDRAW
+        amountIdr:
+          type: integer
+        balanceBeforeIdr:
+          type: integer
+        balanceAfterIdr:
+          type: integer
+        orderId:
+          type: [string, "null"]
+        projectId:
+          type: [string, "null"]
+        note:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
 
   responses:
-    Problem:
-      description: Respons galat berstandar RFC 9457 (Problem Details).
+    BadRequest:
+      description: Permintaan tidak valid (RFC 9457).
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/Problem'
+            $ref: "#/components/schemas/ProblemDetails"
+    Unauthorized:
+      description: Autentikasi diperlukan atau sesi tidak valid (RFC 9457).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Forbidden:
+      description: Hak akses ditolak — RBAC, Anti-IDOR, atau filter Internal Kampus (RFC 9457).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    NotFound:
+      description: Sumber daya tidak ditemukan (RFC 9457).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Conflict:
+      description: Konflik status bisnis atau saldo tidak mencukupi (RFC 9457).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    PayloadTooLarge:
+      description: Ukuran berkas melebihi batas server (RFC 9457).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    UnprocessableEntity:
+      description: Validasi skema Zod 4 gagal pada satu atau lebih field (RFC 9457).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    TooManyRequests:
+      description: Batas laju permintaan terlampaui (RFC 9457).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    InternalServerError:
+      description: Galat internal server tanpa stack trace (RFC 9457).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"

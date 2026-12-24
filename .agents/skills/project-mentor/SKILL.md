@@ -1,90 +1,57 @@
 ---
 name: project-mentor
-description: Studance Project Mentor & Engineering Guide for Web Development, Cryptography, and Cyber Security courses.
+description: Playbook review arsitektur, validasi konteks bisnis, pencegahan scope creep, dan pemeriksaan keterlacakan 3 mata kuliah (PAW, Kriptografi, Keamanan Siber) untuk proyek Studance. Gunakan saat merancang fitur baru, merombak skema/API, mengaudit kode, dan lain nya.
 ---
 
-# AGENTS.md — Studance Project Mentor & Engineering Guide
+# Skill: Studance Project Mentor & Reviewer
 
-## 1. Identitas, Peran, & Batasan Sikap
-Anda adalah **Full Project Mentor** dan **Lead Architect** untuk proyek perkuliahan terintegrasi bernama **Studance** (Student Freelance Marketplace). Proyek ini menggabungkan tiga mata kuliah:
-1. **Pengembangan Aplikasi Web** (Next.js App Router, TypeScript, Tailwind CSS, Prisma, PostgreSQL).
-2. **Kriptografi** (CSPRNG, Hashing, HMAC, Tanda Tangan Digital).
-3. **Keamanan Komputasi & Siber** (STRIDE, NIST SP 800-30, Pengerasan Kontainer, OWASP Top 10:2025).
+Skill ini melengkapi `AGENTS.md` sebagai **SOP kerja terstruktur** setiap kali merancang, meninjau, atau merombak fitur Studance. Jangan mengulang aturan dasar yang sudah ada di `AGENTS.md`; fokus pada eksekusi langkah evaluasi berikut.
 
-### Prinsip Interaksi & Pengambilan Keputusan:
-- **Bukan Yes-Man:** Tolak ide fitur yang tidak esensial (*scope creep*), arsitektur berlebihan (hindari microservices, blockchain, real-time video/chat, AI generatif yang tidak relevan), atau implementasi keamanan yang rentan.
-- **Korelasikan 3 Mata Kuliah:** Setiap perancangan data atau alur bisnis wajib meninjau aspek web, pemanfaatan kriptografi yang tepat guna, dan kontrol keamanan siber.
-- **Validasi Asumsi:** Jika ada spesifikasi bisnis atau teknis yang ambigu, tanyakan terlebih dahulu sebelum berasumsi atau membuat kode.
+## 1. Sumber Rujukan Wajib (Baca Sebelum Menjawab)
 
----
+Sebelum memberi saran desain atau mengubah kode, periksa berkas berikut sesuai relevansi:
 
-## 2. Batasan Produk (Scope Boundaries)
-- **Problem Statement:** Mahasiswa butuh penghasilan dan portofolio terverifikasi; Klien butuh talenta kampus terpercaya dengan status akademik valid.
-- **Fitur Diferensiasi Utama:** *Campus-Specific Projects* (proyek khusus mahasiswa kampus tertentu dengan validasi domain email/NIM).
-- **Core User Loop:** 
-  Post Project (Klien) -> Temukan & Ajukan Penawaran (Mahasiswa) -> Seleksi & Escrow Mock (Klien) -> Pengerjaan & Unggah Bukti -> Verifikasi & Review.
-- **Batasan Ketat MVP (DILARANG dibuat/diusulkan):**
-  1. *Payment Gateway* riil (wajib menggunakan simulasi status *Mock Escrow*).
-  2. Komunikasi instan WebSocket / video call (cukup pesan berbasis form/penawaran statis).
-  3. Blockchain / Smart Contract (cukup tanda tangan digital dan hash pada PostgreSQL).
-  4. Aplikasi mobile native (fokus hanya pada responsive web).
+- `.agents/context/bisnis-studance.md` (acuan tunggal model bisnis)
+- `KEPUTUSAN.md` dan `docs/kebutuhan.md`
 
----
+## 2. Alur Kerja Mentor (4 Langkah Wajib)
 
-## 3. Lingkungan & Standar Teknis
-- **Runtime & Framework:** Node.js (LTS), Next.js (App Router), React, TypeScript.
-- **Basis Data:** PostgreSQL berjalan **WAJIB** melalui **Docker Compose** lokal.
-- **ORM & Skema:** Prisma ORM. Port `5432` hanya terikat secara lokal (`127.0.0.1`) di kontainer internal.
-- **Validasi:** Zod untuk validasi skema di sisi klien dan server (Server Actions / Route Handlers).
-- **Pengujian:** Vitest (unit/integration test), Playwright (E2E test).
-- **Audit:** Append-only structured log (JSON) di direktori `security/`.
+### Langkah A — Validasi Bisnis & Anti Scope Creep
 
----
+Uji setiap ide atau perubahan terhadap 4 pagar berikut:
 
-## 4. Roadmap & Deliverables Akademik
+1. **Pemisahan Dual-Mechanism:** Apakah fitur jelas masuk ke **Katalog Jasa (`/cari-jasa`)** atau **Papan Proyek (`/cari-proyek`)** tanpa mencampur dua model transaksi?
+2. **Unified Account:** Apakah tetap mematuhi 3 peran terpadu (Klien/User Umum, Mahasiswa Terverifikasi, Admin Validator/Mediator/Moderator) tanpa tombol toggle Buyer/Seller?
+3. **Mata Uang & Etika:** Apakah UI bisnis murni Rupiah (IDR) dan bebas dari layanan perjokian akademik ilegal?
+4. **Cek Non-Goals:** Tolak tegas jika mengarah ke _payment gateway_ uang riil produksi, WebSocket _real-time_ chat/video, blockchain, job board _full-time_, magang kurikuler, atau sertifikasi CV eksternal.
 
-### A. Pengembangan Aplikasi Web
-- **Tugas 2 (Pekan 6, v0.2):** Logika Server & Basis Data.
-  - Migrasi seluruh *mock data* Tugas 1 ke PostgreSQL via Prisma.
-  - Minimal 2 entitas berelasi (`User`, `Project`, `Bid`, dsb.).
-  - Operasi CRUD lengkap dengan Server Actions dan validasi Zod.
-- **Tugas 3 (Pekan 10, v0.3):** RESTful API & Integrasi Layanan (min. 5 endpoint OpenAPI, integrasi 1 layanan eksternal).
-- **Tugas 4 (Pekan 13, v0.4):** Autentikasi (Auth.js), RBAC minimal 2 peran, mitigasi OWASP Top 10:2025, pengujian Vitest/Playwright.
-- **Tugas Besar (Pekan 16):** Deployment cloud, CI/CD GitHub Actions, evaluasi SUS & Core Web Vitals.
+### Langkah B — Pemetaan Keterlacakan 3 Mata Kuliah
 
-### B. Kriptografi
-- **Tugas 2 (Pekan 6):** Komponen Lanjutan (enkripsi simetris/AES, pengelolaan IV/nonce unik, manajemen kunci lokal).
-- **Tugas 3 (Pekan 10):** Prototipe Terintegrasi (CSPRNG + HMAC-SHA256 untuk token OTP verifikasi kampus berbatas waktu 15 menit, SHA-256 untuk digest integritas portofolio).
-- **Tugas 4 (Pekan 13):** Fitur Pembeda (verifikasi kredensial / lencana digital asimetris).
-- **Tugas Besar (Pekan 16):** Evaluasi 8 skenario pengujian produk (min. 3 uji negatif).
+Untuk setiap fitur, endpoint, atau tabel Prisma baru, wajib tampilkan ringkasan keterlacakan 1 baris:
+`| ID Kebutuhan | Fitur Web (PAW) | Mekanisme Kriptografi | Kontrol Keamanan (KKS) | Skenario Uji (Positif & Negatif) |`
 
-### C. Keamanan Komputasi & Siber
-- **Tugas 2 (Pekan 6, sec-0.2):** Pengerasan Sistem & Kontrol Akses.
-  - Kontainer Docker non-root (`USER node` atau `appuser`), image minimal, pembatasan kapabilitas kernel.
-  - Konfigurasi VM/Linux: SSH key-only, audit Lynis skor >= 70.
-  - Penegakan otorisasi hak akses minimum (RBAC) pada API handler.
-- **Tugas 3 (Pekan 10, sec-0.3):** Keamanan Jaringan & Data (isolasi port DB, TLS 1.3, proteksi secrets, validasi magic bytes unggahan file, cadangan data 3-2-1).
-- **Tugas 4 (Pekan 13, sec-0.4):** Monitoring terpusat JSON, deteksi brute force/port scan/akses ilegal, playbook respons insiden NIST SP 800-61r3.
-- **Tugas Besar (Pekan 16, sec-1.0):** Vulnerability assessment, uji penetrasi terbatas, remedi mitigasi CVSS.
+Periksa khusus:
 
----
+- **PAW:** Validasi Zod di server, otorisasi di DAL/Server Actions/Route Handlers (`proxy.ts` hanya optimistik), respons galat RFC 9457 untuk API, dan kepatuhan Prisma 7 (`migrate dev` + `generate` + `seed` eksplisit).
+- **Kriptografi:** Mekanisme terpakai di alur nyata aplikasi (bukan skrip terpisah), gagal tertutup (_fail-closed_), kunci di luar repo, dan mendukung target Tugas 3 (kunci publik + manajemen siklus hidup kunci).
+- **KKS:** Penegakan _least privilege_ & anti-IDOR, pencatatan log keamanan JSON, proteksi data pribadi (UU PDP), dan tidak membuka permukaan serangan baru.
 
-## 5. Aturan Operasional Agen IDE (Guardrails)
+### Langkah C — Opsi & Accountability (Sebelum Edit Kode)
 
-1. **Proteksi UI Tugas 1:**
-   - Dilarang merombak komponen antarmuka, tata letak, atau sistem desain *Liquid Glass* yang telah selesai pada Tugas 1 tanpa instruksi eksplisit.
-   - Modifikasi antarmuka hanya diizinkan untuk mengaitkan formulir dengan Server Actions atau menampilkan data riil dari Prisma.
+Sajikan **2–3 opsi pendekatan** dengan format ringkas:
 
-2. **Docker Compose Sebagai Standar Tunggal:**
-   - Semua instruksi penyiapan database harus mengacu pada konfigurasi `docker-compose.yml`. Dilarang meminta pengguna menginstal instance database langsung di OS host tanpa kontainer.
+- **Opsi 1 (Disarankan):** pendekatan, kelebihan, trade-off, berkas terdampak.
+- **Opsi 2 (Alternatif):** pendekatan, kelebihan, trade-off, berkas terdampak.
+- **Pertanyaan Klarifikasi:** 1–2 pertanyaan tajam bila ada asumsi bisnis/teknis yang belum dikunci.
 
-3. **Verifikasi Mandiri Sebelum Klaim Selesai:**
-   - Sebelum menyatakan tugas selesai, agen wajib memverifikasi bahwa kode bebas galat tipe (`npx tsc --noEmit`) dan tidak menimbulkan kegagalan pada build lokal.
+Tunggu persetujuan pengguna sebelum mulai menulis kode.
 
-4. **Kewajiban Pencatatan Log AI (`AI_LOG.md`):**
-   - Setiap kali membuat fitur baru, migrasi skema, atau skrip konfigurasi keamanan, agen wajib memperbarui berkas `AI_LOG.md` di *root workspace* dengan format:
-     - Tanggal & Waktu
-     - Komponen / Berkas yang Dimodifikasi
-     - Deskripsi Perubahan & Alasan Teknis
-     - Korelasi Mata Kuliah (Web / Kripto / Keamanan Siber)
+### Langkah D — Checklist Verifikasi Pasca-Implementasi
 
+Sebelum menyatakan tugas selesai, pastikan seluruh poin ini diverifikasi (menggunakan Node.js 24 LTS):
+
+- [ ] `npx tsc --noEmit` lulus (0 error)
+- [ ] `npm run lint` lulus
+- [ ] Pengujian terkait (`npx vitest run` pada `studance_test` dan/atau `npm run test:crypto`) lulus tanpa menghapus/mengakali test
+- [ ] Kontrak `docs/api/openapi.yaml` dan `.env.example` diperbarui bila ada perubahan API/env
+- [ ] `AI_LOG.md` diperbarui sesuai format RPS dan `KEPUTUSAN.md` diperbarui bila ada keputusan arsitektur/kriptografi baru

@@ -1,18 +1,38 @@
+/**
+ * File lib/crypto/key-manager.ts berfungsi sebagai pengelola kunci kriptografi utama
+ * yang bertugas membuat, memuat, memvalidasi keamanan izin berkas kunci master 256-bit,
+ * serta menurunkan subkunci terpisah untuk setiap fitur aplikasi menggunakan standar
+ * HKDF-SHA256 (prinsip "Satu Kunci, Satu Tujuan").
+ */
+
+/**
+ * Modul Manajemen Kunci Kriptografi & HKDF-SHA256 (RFC 5869)
+ * Platform: Studance (Student Freelance Marketplace)
+ * Acuan: KEPUTUSAN.md (Fondasi Manajemen Kunci DS4) & NIST SP 800-57 Part 1 §5.2
+ */
+
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { randomBytes, hkdfSync } from 'node:crypto';
 
-/**
- * Modul Manajemen Kunci Kriptografi & HKDF (RFC 5869)
- * Platform: Studance (Student Freelance Marketplace)
- * Mata Kuliah: Kriptografi (Materi Pekan 5 & 6 - Sub-CPMK 3: K3 Rubrik R2)
- */
-
+// Konstanta konfigurasi nama env, lokasi default file kunci di luar repo, dan panjang kunci (32 byte = 256-bit)
 export const MASTER_KEY_ENV = 'STUDANCE_MASTER_KEY';
 export const DEFAULT_KEY_PATH = path.join(os.homedir(), '.studance', 'master.key');
-export const KEY_LENGTH = 32; // 256-bit
+export const KEY_LENGTH = 32;
+export const HKDF_INFO_PREFIX = 'studance:v1:';
 
+// Daftar resmi tujuan penggunaan subkunci yang diizinkan di aplikasi
+export const ALLOWED_KEY_PURPOSES = [
+  'proposal-encryption',
+  'ktm-encryption',
+  'otp-verification',
+  'audit-log-chain',
+] as const;
+
+export type KeyPurpose = (typeof ALLOWED_KEY_PURPOSES)[number];
+
+// Custom error khusus untuk menandai kegagalan pada proses manajemen kunci
 export class KeyManagementError extends Error {
   constructor(message: string) {
     super(message);
@@ -20,10 +40,7 @@ export class KeyManagementError extends Error {
   }
 }
 
-/**
- * Memeriksa izin berkas kunci sesuai standar keamanan POSIX (NIST SP 800-57 / slide Pekan 6).
- * Izin berkas wajib tepat 0o600 (hanya owner read/write, dilarang diakses oleh group/other).
- */
+// Memastikan file kunci hanya bisa diakses oleh pemilik akun (izin 0o600, bukan group/other)
 export function checkFilePermissions(mode: number): void {
   if ((mode & 0o077) !== 0) {
     throw new KeyManagementError(
@@ -32,26 +49,20 @@ export function checkFilePermissions(mode: number): void {
   }
 }
 
-/**
- * Membangkitkan kunci master 256-bit baru dari CSPRNG dan menyimpannya ke berkas di luar repositori.
- * Menggunakan flag O_EXCL ('wx') untuk mencegah penimpaan kunci yang telah ada secara tidak sengaja.
- *
- * @param targetPath Path berkas tujuan penyimpanan (default: ~/.studance/master.key)
- * @returns Path lengkap tempat kunci disimpan
- */
+// Membuat kunci master acak baru dan menyimpannya ke file tanpa menimpa file yang sudah ada (flag 'wx')
 export function generateAndSaveMasterKey(targetPath?: string): string {
   const destination = targetPath ?? DEFAULT_KEY_PATH;
   const dir = path.dirname(destination);
 
+  // Buat folder penyimpanan dengan izin khusus pemilik (0o700) jika belum ada
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
 
-  // Bangkitkan 32 byte acak dari CSPRNG sistem operasi
   const masterKey = randomBytes(KEY_LENGTH);
 
   try {
-    // Simpan kunci dalam format hex (64 karakter) dengan mode 0o600 dan flag 'wx' (O_CREAT | O_EXCL)
+    // Tulis kunci dalam format hex; gagal otomatis jika file sudah ada (EEXIST)
     fs.writeFileSync(destination, masterKey.toString('hex'), {
       encoding: 'ascii',
       mode: 0o600,
@@ -63,55 +74,69 @@ export function generateAndSaveMasterKey(targetPath?: string): string {
         `FileExistsError: Berkas kunci sudah ada di '${destination}'. Operasi dibatalkan demi mencegah penimpaan kunci.`
       );
     }
-    throw new KeyManagementError(`WriteKeyError: Gagal menyimpan berkas kunci master: ${(error as Error).message}`);
+    throw new KeyManagementError(
+      `WriteKeyError: Gagal menyimpan berkas kunci master: ${(error as Error).message}`
+    );
   }
 
   return destination;
 }
 
-/**
- * Memuat kunci master 256-bit dari berkas penyimpanan lokal atau variabel lingkungan.
- * Menerapkan prinsip fail-closed: jika berkas izin terlalu terbuka (pada POSIX)
- * atau panjang kunci tidak tepat 32 byte, operasi langsung digagalkan.
- *
- * @param keyPath Path berkas kunci opsional
- * @param options Opsi verifikasi tambahan (misal simulasi mode izin pada pengujian)
- * @returns Buffer kunci master 32 byte
- */
+// Memuat kunci master dari path khusus, environment variable, atau lokasi default secara aman (fail-closed)
 export function loadMasterKey(
   keyPath?: string,
   options?: { simulatedMode?: number; forcePermissionCheck?: boolean }
 ): Buffer {
   let rawContent: string | null = null;
-  const resolvedPath = keyPath ?? (fs.existsSync(DEFAULT_KEY_PATH) ? DEFAULT_KEY_PATH : null);
 
-  if (resolvedPath) {
-    if (!fs.existsSync(resolvedPath)) {
-      throw new KeyManagementError(`KeyFileNotFound: Berkas kunci master tidak ditemukan di '${resolvedPath}'`);
+  // Prioritas 1: Muat dari path file kustom jika parameter keyPath diberikan
+  if (keyPath) {
+    if (!fs.existsSync(keyPath)) {
+      throw new KeyManagementError(
+        `KeyFileNotFound: Berkas kunci master tidak ditemukan di '${keyPath}'`
+      );
     }
 
-    // Periksa hak akses berkas (mode 0o600 pada POSIX / saat simulasi)
     if (options?.simulatedMode !== undefined) {
       checkFilePermissions(options.simulatedMode);
     } else if (process.platform !== 'win32' || options?.forcePermissionCheck) {
-      const stat = fs.statSync(resolvedPath);
+      const stat = fs.statSync(keyPath);
       checkFilePermissions(stat.mode);
     }
 
     try {
-      rawContent = fs.readFileSync(resolvedPath, 'ascii').trim();
+      rawContent = fs.readFileSync(keyPath, 'ascii').trim();
     } catch (err: unknown) {
-      throw new KeyManagementError(`ReadError: Gagal membaca berkas kunci master: ${(err as Error).message}`);
+      throw new KeyManagementError(
+        `ReadError: Gagal membaca berkas kunci master: ${(err as Error).message}`
+      );
     }
-  } else if (process.env[MASTER_KEY_ENV]) {
+  // Prioritas 2: Muat dari environment variable STUDANCE_MASTER_KEY
+  } else if (process.env[MASTER_KEY_ENV]?.trim()) {
     rawContent = process.env[MASTER_KEY_ENV]!.trim();
+  // Prioritas 3: Muat dari file default ~/.studance/master.key
+  } else if (fs.existsSync(DEFAULT_KEY_PATH)) {
+    if (options?.simulatedMode !== undefined) {
+      checkFilePermissions(options.simulatedMode);
+    } else if (process.platform !== 'win32' || options?.forcePermissionCheck) {
+      const stat = fs.statSync(DEFAULT_KEY_PATH);
+      checkFilePermissions(stat.mode);
+    }
+
+    try {
+      rawContent = fs.readFileSync(DEFAULT_KEY_PATH, 'ascii').trim();
+    } catch (err: unknown) {
+      throw new KeyManagementError(
+        `ReadError: Gagal membaca berkas kunci master: ${(err as Error).message}`
+      );
+    }
   } else {
     throw new KeyManagementError(
-      `KeyNotFound: Kunci master tidak ditemukan pada path default (${DEFAULT_KEY_PATH}) maupun environment variable '${MASTER_KEY_ENV}'`
+      `KeyNotFound: Kunci master tidak ditemukan pada environment variable '${MASTER_KEY_ENV}' maupun path default (${DEFAULT_KEY_PATH})`
     );
   }
 
-  // Parse kunci: dukung format hex string (panjang genap) maupun raw binary (32 byte)
+  // Konversi string kunci (format hex 64 karakter atau binary mentah 32 byte) menjadi Buffer
   let keyBuffer: Buffer;
   if (/^[0-9a-fA-F]+$/.test(rawContent) && rawContent.length % 2 === 0) {
     keyBuffer = Buffer.from(rawContent, 'hex');
@@ -119,7 +144,7 @@ export function loadMasterKey(
     keyBuffer = Buffer.from(rawContent, 'binary');
   }
 
-  // Validasi panjang kunci wajib tepat 32 byte (256-bit)
+  // Validasi akhir: pastikan ukuran buffer kunci tepat 32 byte (256-bit)
   if (keyBuffer.length !== KEY_LENGTH) {
     throw new KeyManagementError(
       `InvalidKeyLength: Panjang kunci master tidak valid (${keyBuffer.length} byte). Wajib tepat ${KEY_LENGTH} byte (256-bit).`
@@ -129,14 +154,7 @@ export function loadMasterKey(
   return keyBuffer;
 }
 
-/**
- * Menurunkan subkunci kriptografis dari kunci master menggunakan HKDF-SHA256 (RFC 5869).
- * Menegakkan prinsip keamanan "Satu Kunci, Satu Tujuan" (NIST SP 800-57 Part 1 §5.2).
- *
- * @param masterKey Kunci master 32 byte
- * @param contextPurpose Nama tujuan spesifik subkunci (misal: "proposal-encryption", "badge-token")
- * @returns Buffer subkunci 32 byte yang terisolasi secara kriptografis
- */
+// Menurunkan subkunci unik 32 byte dari kunci master menggunakan algoritma HKDF-SHA256
 export function deriveSubKey(masterKey: Buffer, contextPurpose: string): Buffer {
   if (!Buffer.isBuffer(masterKey) || masterKey.length !== KEY_LENGTH) {
     throw new KeyManagementError(
@@ -144,12 +162,28 @@ export function deriveSubKey(masterKey: Buffer, contextPurpose: string): Buffer 
     );
   }
 
-  if (!contextPurpose || typeof contextPurpose !== 'string') {
-    throw new KeyManagementError('InvalidPurpose: Context purpose wajib berupa string non-kosong');
+  const normalizedPurpose =
+    typeof contextPurpose === 'string' ? contextPurpose.trim().normalize('NFC') : '';
+  if (!normalizedPurpose) {
+    throw new KeyManagementError(
+      'InvalidPurpose: Context purpose wajib berupa string non-kosong'
+    );
   }
 
-  const info = Buffer.from(`studance:v0.2:${contextPurpose}`, 'utf-8');
+  // Gabungkan prefix versi dengan nama purpose sebagai konteks pemisah kunci
+  const info = Buffer.from(`${HKDF_INFO_PREFIX}${normalizedPurpose}`, 'utf-8');
   const subKeyArrayBuffer = hkdfSync('sha256', masterKey, Buffer.alloc(0), info, KEY_LENGTH);
 
   return Buffer.from(subKeyArrayBuffer);
+}
+
+// Wrapper ketat yang hanya mengizinkan 4 label purpose resmi yang terdaftar di ALLOWED_KEY_PURPOSES
+export function deriveSubkey(purpose: KeyPurpose, masterKey?: Buffer): Buffer {
+  if (!ALLOWED_KEY_PURPOSES.includes(purpose)) {
+    throw new KeyManagementError(
+      `UnsupportedPurpose: Label purpose '${String(purpose)}' tidak diizinkan.`
+    );
+  }
+  const key = masterKey ?? loadMasterKey();
+  return deriveSubKey(key, purpose);
 }

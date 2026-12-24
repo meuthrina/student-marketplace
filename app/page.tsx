@@ -1,92 +1,52 @@
-import React, { Suspense } from 'react';
-import { connection } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { mockServices } from '@/lib/mockData';
+import React from 'react';
+import type { Metadata } from 'next';
+import { HeroSection } from '@/components/features/home/HeroSection';
 import { HomeClientCatalog } from '@/components/features/home/HomeClientCatalog';
-import type { Project, ProjectScope, ProjectStatus } from '@/types';
+import { listServices } from '@/lib/dal/jasa';
+import { listProjects } from '@/lib/dal/proyek';
 
-/**
- * HomeCatalogSection (React Server Component - Asynchronous Data Fetching inside Suspense)
- *
- * Memanggil connection() secara eksplisit agar Next.js 16 mengenali pengambilan
- * data dinamis dari PostgreSQL via Prisma ORM 7 pada fase request time.
- */
-async function HomeCatalogSection() {
-  await connection();
+export const metadata: Metadata = {
+  title: 'Studance — Marketplace Talenta & Jasa Mahasiswa Terverifikasi',
+  description:
+    'Platform dual-mechanism marketplace (Katalog Jasa & Papan Proyek) khusus mahasiswa aktif terverifikasi (.ac.id / KTM) dengan Proteksi Dana dan portofolio Ed25519.',
+};
 
-  let dbProjects: Array<{
-    id: string;
-    title: string;
-    description: string;
-    category: string;
-    budget: number;
-    deadline: Date;
-    isCampusOnly: boolean;
-    campusName: string | null;
-    skills: string | null;
-    status: string;
-    createdAt: Date;
-    bidsCount: number;
-    bids: Array<{ id: string }>;
-  }> = [];
 
-  try {
-    dbProjects = await prisma.project.findMany({
-      where: { status: "OPEN" },
-      orderBy: { createdAt: "desc" },
-      take: 6,
-      include: { bids: true },
-    });
-  } catch (error) {
-    console.error("Gagal terhubung ke basis data PostgreSQL:", error);
-    dbProjects = [];
-  }
+export default async function HomePage() {
+  const [servicesResult, projectsResult] = await Promise.all([
+    listServices({ page: 1, limit: 6 }).catch(() => ({ data: [], meta: { page: 1, limit: 6, totalItems: 0, totalPages: 1 } })),
+    listProjects({ page: 1, limit: 6 }).catch(() => ({ data: [], meta: { page: 1, limit: 6, totalItems: 0, totalPages: 1 } })),
+  ]);
 
-  const initialProjects: Project[] = dbProjects.map((p) => ({
-    id: p.id,
-    title: p.title,
-    description: p.description,
-    category: p.category,
-    budget: p.budget,
-    deadline: p.deadline.toISOString(),
-    scope: (p.isCampusOnly ? 'CAMPUS_SPECIFIC' : 'PUBLIC') as ProjectScope,
-    targetCampus: p.campusName || undefined,
-    clientId: p.id,
-    clientName: p.isCampusOnly && p.campusName ? `${p.campusName} Lab/Faculty` : "Klien Terverifikasi",
-    clientAvatar: "",
-    skillTags: p.skills ? p.skills.split(',').map((s) => s.trim()).filter(Boolean) : [],
-    status: (p.status as ProjectStatus) || 'OPEN',
-    createdAt: p.createdAt.toISOString(),
-    isCampusOnly: p.isCampusOnly,
-    skills: p.skills ? p.skills.split(',').map((s) => s.trim()).filter(Boolean) : [],
-    bidsCount: p.bidsCount || p.bids.length,
+  const services = servicesResult.data.map((s) => ({
+    id: s.id,
+    title: s.title,
+    category: s.category,
+    startingPriceIdr: s.startingPriceIdr,
+    providerName: s.providerName,
+    providerCampus: s.providerCampus,
+    providerAvailable: s.providerAvailable,
   }));
 
-  const initialServices = mockServices;
+  const projects = projectsResult.data.map((p) => ({
+    id: p.id,
+    title: p.title,
+    category: p.category,
+    budgetIdr: p.budgetIdr,
+    deadlineAt: p.deadlineAt.toISOString(),
+    visibility: p.visibility,
+    targetCampusDomain: p.targetCampusDomain,
+    clientName: p.clientName,
+    proposalCount: p.proposalCount,
+    depositStatus: p.depositStatus,
+  }));
 
   return (
-    <HomeClientCatalog
-      initialProjects={initialProjects}
-      initialServices={initialServices}
-    />
-  );
-}
-
-/**
- * HomePage (React Server Component - Pekan 6 PAW)
- */
-export default function HomePage() {
-  return (
-    <div className="w-full min-h-screen">
-      <Suspense
-        fallback={
-          <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-16 text-center text-sm font-medium text-[#78716C]">
-            Memuat beranda Studance...
-          </div>
-        }
-      >
-        <HomeCatalogSection />
-      </Suspense>
+    <div className="space-y-8 pb-20">
+      <HeroSection />
+      <HomeClientCatalog services={services} projects={projects} />
     </div>
   );
 }
+
+export const instant = false;

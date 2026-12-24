@@ -1,49 +1,64 @@
-import React, { Suspense } from 'react';
+import React from 'react';
 import { notFound } from 'next/navigation';
-import { mockServices } from '@/lib/mockData';
+import { headers } from 'next/headers';
+import type { Metadata } from 'next';
+import { getServiceById } from '@/lib/dal/jasa';
+import { auth } from '@/lib/auth/index';
 import { ServiceDetailClient } from '@/components/features/services/ServiceDetailClient';
 
-interface ServiceDetailPageProps {
+export const metadata: Metadata = {
+  title: 'Detail Layanan Jasa | Studance',
+};
+
+
+export default async function DetailJasaPage({
+  params,
+}: {
   params: Promise<{ id: string }>;
-}
-
-export async function generateStaticParams() {
-  return mockServices.map((s) => ({
-    id: s.id,
-  }));
-}
-
-async function ServiceDetailFetcher({ params }: ServiceDetailPageProps) {
+}) {
   const { id } = await params;
 
-  // Server-side lookup (nantinya: await prisma.service.findUnique({ where: { id } }))
-  const service = mockServices.find((item) => item.id === id);
-
-  if (!service) {
+  let service;
+  try {
+    service = await getServiceById(id);
+  } catch {
     notFound();
   }
 
-  return <ServiceDetailClient service={service} />;
-}
+  let currentUserId: string | null = null;
+  try {
+    const session = await auth.api.getSession({ headers: await headers() });
+    currentUserId = session?.user?.id ?? null;
+  } catch {
+    currentUserId = null;
+  }
 
-/**
- * ServiceDetailPage (React Server Component)
- *
- * Mengambil data detail jasa mahasiswa secara asynchronous di sisi server untuk persiapan integrasi Prisma ORM,
- * lalu merender Client Component interaktif `ServiceDetailClient` di dalam Suspense boundary.
- */
-export default function ServiceDetailPage(props: ServiceDetailPageProps) {
   return (
-    <main className="w-full min-h-screen">
-      <Suspense
-        fallback={
-          <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-16 text-center text-sm font-medium text-[#78859D]">
-            Memuat detail jasa mahasiswa...
-          </div>
-        }
-      >
-        <ServiceDetailFetcher {...props} />
-      </Suspense>
-    </main>
+    <ServiceDetailClient
+      service={{
+        id: service.id,
+        title: service.title,
+        category: service.category,
+        description: service.description,
+        status: service.status,
+        providerId: service.providerId,
+        providerName: service.providerName,
+        providerCampus: service.providerCampus,
+        providerAvailable: service.providerAvailable,
+        providerHeadline: service.providerHeadline,
+        packages: service.packages.map((p) => ({
+          id: p.id,
+          tier: p.tier,
+          name: p.name,
+          description: p.description,
+          priceIdr: p.priceIdr,
+          deliveryDays: p.deliveryDays,
+          maxRevisions: p.maxRevisions,
+        })),
+      }}
+      currentUserId={currentUserId}
+    />
   );
 }
+
+export const instant = false;

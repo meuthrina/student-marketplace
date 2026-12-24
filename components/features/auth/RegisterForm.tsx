@@ -1,29 +1,36 @@
 'use client';
 
-import React, { useState, useActionState, useId } from 'react';
+import React, { useState, useId } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { AlertCircle, Eye, EyeOff } from 'lucide-react';
-import { registerAction } from '@/app/(auth)/actions';
 
 /**
- * RegisterForm — Unified Account Registration (Warm Soft-Neumorphism)
- *
- * Tetap menggunakan Server Action `registerAction` (`app/(auth)/actions.ts`)
- * dan validasi Zod `skemaRegister` (`lib/skema.ts` — fullName, email, password, confirmPassword).
+ * RegisterForm — Unified Account Registration (USER, UNVERIFIED)
+ * Terhubung langsung ke Better Auth (`/api/auth/sign-up/email`).
  */
 export function RegisterForm() {
-  const [status, formAction, isPending] = useActionState(registerAction, {});
+  const router = useRouter();
+  const strengthId = useId();
+
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isPending, setIsPending] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string;
+    email?: string;
+    password?: string;
+    confirmPassword?: string;
+  }>({});
 
   const calculateStrength = (pass: string) => {
     if (!pass) {
-      return {
-        score: 0,
-        label: 'Minimal 8 karakter',
-        color: 'bg-[#D6D0C4]',
-      };
+      return { score: 0, label: 'Minimal 8 karakter', color: 'bg-[#D6D0C4]' };
     }
     let score = 0;
     if (pass.length >= 8) score += 1;
@@ -33,84 +40,123 @@ export function RegisterForm() {
 
     switch (score) {
       case 1:
-        return {
-          score: 1,
-          label: 'Lemah — tambahkan variasi karakter',
-          color: 'bg-[#E05A47]',
-        };
+        return { score: 1, label: 'Lemah — tambahkan variasi karakter', color: 'bg-[#E05A47]' };
       case 2:
-        return {
-          score: 2,
-          label: 'Cukup — padukan huruf & angka',
-          color: 'bg-[#D97706]',
-        };
+        return { score: 2, label: 'Cukup — padukan huruf & angka', color: 'bg-[#D97706]' };
       case 3:
-        return {
-          score: 3,
-          label: 'Kuat — siap digunakan',
-          color: 'bg-[#0F9D6E]',
-        };
+        return { score: 3, label: 'Kuat — siap digunakan', color: 'bg-[#0F9D6E]' };
       case 4:
-        return {
-          score: 4,
-          label: 'Sangat Kuat — proteksi maksimal',
-          color: 'bg-[#065F46]',
-        };
+        return { score: 4, label: 'Sangat Kuat — proteksi maksimal', color: 'bg-[#065F46]' };
       default:
-        return {
-          score: 0,
-          label: 'Minimal 8 karakter',
-          color: 'bg-[#D6D0C4]',
-        };
+        return { score: 0, label: 'Minimal 8 karakter', color: 'bg-[#D6D0C4]' };
     }
   };
 
   const strength = calculateStrength(password);
-  const strengthId = useId();
+
+  const validate = () => {
+    const next: typeof fieldErrors = {};
+    if (name.trim().length < 3) {
+      next.name = 'Nama lengkap minimal 3 karakter.';
+    }
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      next.email = 'Masukkan alamat email yang valid.';
+    }
+    if (password.length < 8) {
+      next.password = 'Kata sandi minimal 8 karakter.';
+    } else if (password.length > 128) {
+      next.password = 'Kata sandi maksimal 128 karakter.';
+    }
+    if (confirmPassword !== password) {
+      next.confirmPassword = 'Konfirmasi kata sandi tidak cocok.';
+    }
+    setFieldErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+    if (!validate()) return;
+
+    setIsPending(true);
+    try {
+      const response = await fetch('/api/auth/sign-up/email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+        }),
+      });
+
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as {
+          message?: string;
+          detail?: string;
+        } | null;
+        if (response.status === 429) {
+          setFormError('Terlalu banyak permintaan pendaftaran. Silakan tunggu sebentar.');
+        } else {
+          setFormError(
+            payload?.message ||
+              payload?.detail ||
+              'Pendaftaran gagal. Email mungkin sudah terdaftar.'
+          );
+        }
+        return;
+      }
+
+      router.push('/verifikasi-mahasiswa');
+      router.refresh();
+    } catch {
+      setFormError('Tidak dapat menghubungi server autentikasi. Coba beberapa saat lagi.');
+    } finally {
+      setIsPending(false);
+    }
+  };
 
   return (
-    <form action={formAction} className="space-y-4 w-full">
-      {status.pesan && (
+    <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4 w-full">
+      {formError && (
         <div
-          role="status"
+          role="alert"
           aria-live="polite"
           className="p-3.5 rounded-2xl bg-[#FEE2E2] text-[#E05A47] text-[12.5px] font-medium flex items-start gap-2"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{status.pesan}</span>
+          <span>{formError}</span>
         </div>
       )}
 
       {/* Field 1: Nama Lengkap */}
       <div>
         <label
-          htmlFor="fullName"
+          htmlFor="reg-name"
           className="text-[12px] font-semibold text-[#141416] block mb-1"
         >
           Nama Lengkap
         </label>
         <input
-          id="fullName"
-          name="fullName"
+          id="reg-name"
+          name="name"
           type="text"
           required
           autoComplete="name"
-          defaultValue={status.nilai?.fullName}
-          aria-invalid={Boolean(status.galat?.fullName)}
-          aria-describedby={
-            status.galat?.fullName ? 'galat-fullName' : undefined
-          }
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          aria-invalid={Boolean(fieldErrors.name)}
+          aria-describedby={fieldErrors.name ? 'galat-reg-name' : undefined}
           placeholder="Contoh: Nadia Kusuma"
           className={`w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] placeholder:text-[#78716C] outline-none focus:bg-white focus:ring-2 focus:ring-[#141416]/20 transition-all ${
-            status.galat?.fullName ? 'ring-2 ring-[#E05A47]' : ''
+            fieldErrors.name ? 'ring-2 ring-[#E05A47]' : ''
           }`}
         />
-        {status.galat?.fullName?.[0] && (
-          <p
-            id="galat-fullName"
-            className="text-[12px] text-[#E05A47] font-medium mt-1"
-          >
-            {status.galat.fullName[0]}
+        {fieldErrors.name && (
+          <p id="galat-reg-name" className="text-[12px] text-[#E05A47] font-medium mt-1">
+            {fieldErrors.name}
           </p>
         )}
       </div>
@@ -129,27 +175,23 @@ export function RegisterForm() {
           type="email"
           required
           autoComplete="email"
-          defaultValue={status.nilai?.email}
-          aria-invalid={Boolean(status.galat?.email)}
-          aria-describedby={
-            status.galat?.email ? 'galat-reg-email' : undefined
-          }
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          aria-invalid={Boolean(fieldErrors.email)}
+          aria-describedby={fieldErrors.email ? 'galat-reg-email' : 'hint-reg-email'}
           placeholder="nama@email.com atau nama@kampus.ac.id"
           className={`w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] placeholder:text-[#78716C] outline-none focus:bg-white focus:ring-2 focus:ring-[#141416]/20 transition-all ${
-            status.galat?.email ? 'ring-2 ring-[#E05A47]' : ''
+            fieldErrors.email ? 'ring-2 ring-[#E05A47]' : ''
           }`}
         />
-        <p className="text-[11.5px] text-[#78716C] mt-1">
+        <p id="hint-reg-email" className="text-[11.5px] text-[#78716C] mt-1">
           Gunakan email umum atau langsung domain{' '}
           <strong className="text-[#0F9D6E]">.ac.id</strong> untuk lanjut
           verifikasi mahasiswa.
         </p>
-        {status.galat?.email?.[0] && (
-          <p
-            id="galat-reg-email"
-            className="text-[12px] text-[#E05A47] font-medium mt-1"
-          >
-            {status.galat.email[0]}
+        {fieldErrors.email && (
+          <p id="galat-reg-email" className="text-[12px] text-[#E05A47] font-medium mt-1">
+            {fieldErrors.email}
           </p>
         )}
       </div>
@@ -172,32 +214,23 @@ export function RegisterForm() {
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            aria-invalid={Boolean(status.galat?.password)}
-            aria-describedby={`${strengthId} ${
-              status.galat?.password ? 'galat-reg-password' : ''
-            }`}
+            aria-invalid={Boolean(fieldErrors.password)}
+            aria-describedby={`${strengthId}${fieldErrors.password ? ' galat-reg-password' : ''}`}
             placeholder="Minimal 8 karakter"
             className={`w-full neu-inset rounded-2xl px-4 py-3 pr-11 text-[14px] text-[#141416] placeholder:text-[#78716C] outline-none focus:bg-white focus:ring-2 focus:ring-[#141416]/20 transition-all ${
-              status.galat?.password ? 'ring-2 ring-[#E05A47]' : ''
+              fieldErrors.password ? 'ring-2 ring-[#E05A47]' : ''
             }`}
           />
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
-            aria-label={
-              showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'
-            }
-            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#141416] p-1"
+            aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#141416] p-1 focus-visible:outline-2 focus-visible:outline-[#141416] rounded-md"
           >
-            {showPassword ? (
-              <EyeOff className="w-4 h-4" />
-            ) : (
-              <Eye className="w-4 h-4" />
-            )}
+            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
         </div>
 
-        {/* Password Strength Indicator */}
         <div id={strengthId} className="space-y-1 pt-2">
           <div className="grid grid-cols-4 gap-1.5 h-1.5 w-full">
             {[1, 2, 3, 4].map((step) => (
@@ -217,12 +250,9 @@ export function RegisterForm() {
           </div>
         </div>
 
-        {status.galat?.password?.[0] && (
-          <p
-            id="galat-reg-password"
-            className="text-[12px] text-[#E05A47] font-medium mt-1"
-          >
-            {status.galat.password[0]}
+        {fieldErrors.password && (
+          <p id="galat-reg-password" className="text-[12px] text-[#E05A47] font-medium mt-1">
+            {fieldErrors.password}
           </p>
         )}
       </div>
@@ -243,13 +273,15 @@ export function RegisterForm() {
             required
             minLength={8}
             autoComplete="new-password"
-            aria-invalid={Boolean(status.galat?.confirmPassword)}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            aria-invalid={Boolean(fieldErrors.confirmPassword)}
             aria-describedby={
-              status.galat?.confirmPassword ? 'galat-confirmPassword' : undefined
+              fieldErrors.confirmPassword ? 'galat-confirmPassword' : undefined
             }
             placeholder="Ketik ulang kata sandi"
             className={`w-full neu-inset rounded-2xl px-4 py-3 pr-11 text-[14px] text-[#141416] placeholder:text-[#78716C] outline-none focus:bg-white focus:ring-2 focus:ring-[#141416]/20 transition-all ${
-              status.galat?.confirmPassword ? 'ring-2 ring-[#E05A47]' : ''
+              fieldErrors.confirmPassword ? 'ring-2 ring-[#E05A47]' : ''
             }`}
           />
           <button
@@ -260,7 +292,7 @@ export function RegisterForm() {
                 ? 'Sembunyikan konfirmasi kata sandi'
                 : 'Tampilkan konfirmasi kata sandi'
             }
-            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#141416] p-1"
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#141416] p-1 focus-visible:outline-2 focus-visible:outline-[#141416] rounded-md"
           >
             {showConfirmPassword ? (
               <EyeOff className="w-4 h-4" />
@@ -269,12 +301,12 @@ export function RegisterForm() {
             )}
           </button>
         </div>
-        {status.galat?.confirmPassword?.[0] && (
+        {fieldErrors.confirmPassword && (
           <p
             id="galat-confirmPassword"
             className="text-[12px] text-[#E05A47] font-medium mt-1"
           >
-            {status.galat.confirmPassword[0]}
+            {fieldErrors.confirmPassword}
           </p>
         )}
       </div>
@@ -282,7 +314,7 @@ export function RegisterForm() {
       <button
         type="submit"
         disabled={isPending}
-        className="w-full py-3.5 px-6 rounded-full bg-[#141416] hover:bg-[#27272A] text-[#F7F6F2] font-semibold text-[14px] inline-flex items-center justify-center shadow-sm transition-all disabled:opacity-50 mt-2"
+        className="w-full py-3.5 px-6 rounded-full bg-[#141416] hover:bg-[#27272A] text-[#F7F6F2] font-semibold text-[14px] inline-flex items-center justify-center shadow-sm transition-all disabled:opacity-50 mt-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141416]"
       >
         {isPending ? 'Mendaftarkan Akun...' : 'Buat Akun Studance'}
       </button>

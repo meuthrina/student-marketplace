@@ -9,9 +9,6 @@ export const metadata: Metadata = {
     'Mulai sebagai User Umum di Studance, lalu verifikasi .ac.id kapan saja jika ingin membuka jasa.',
 };
 
-/**
- * Halaman Daftar Akun (/daftar) — Editorial Soft-Neumorphism
- */
 export default function DaftarPage() {
   return (
     <div className="max-w-lg w-full mx-auto px-4 pt-10 pb-20">
@@ -31,7 +28,7 @@ export default function DaftarPage() {
       </div>
 
       <div className="text-center text-[12.5px] text-[#78716C] mt-5">
-        <Link href="/beranda" className="hover:text-[#141416] font-medium">
+        <Link href="/" className="hover:text-[#141416] font-medium">
           &larr; Kembali ke Beranda
         </Link>
       </div>

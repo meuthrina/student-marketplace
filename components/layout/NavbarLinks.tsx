@@ -3,7 +3,6 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useRole } from '@/contexts/RoleContext';
 
 export interface NavItemConfig {
   label: string;
@@ -15,16 +14,13 @@ export function getUnifiedNavItems(isVerifiedStudent: boolean): NavItemConfig[] 
   return [
     {
       label: 'Beranda',
-      href: '/beranda',
-      match: (p) => p === '/' || p === '/beranda',
+      href: '/',
+      match: (p) => p === '/',
     },
     {
       label: 'Cari Jasa',
       href: '/cari-jasa',
-      match: (p) =>
-        p.startsWith('/cari-jasa') ||
-        p.startsWith('/services') ||
-        p.startsWith('/jasa'),
+      match: (p) => p.startsWith('/cari-jasa'),
     },
     {
       label: 'Cari Proyek',
@@ -32,8 +28,7 @@ export function getUnifiedNavItems(isVerifiedStudent: boolean): NavItemConfig[] 
       match: (p) =>
         p.startsWith('/cari-proyek') ||
         p.startsWith('/posting-proyek') ||
-        p.startsWith('/projects') ||
-        p.startsWith('/client/projects'),
+        p.startsWith('/proyek-saya'),
     },
     {
       label: 'Cara Kerja',
@@ -43,7 +38,7 @@ export function getUnifiedNavItems(isVerifiedStudent: boolean): NavItemConfig[] 
     {
       label: 'Tentang',
       href: '/tentang',
-      match: (p) => p.startsWith('/tentang') || p.startsWith('/about'),
+      match: (p) => p.startsWith('/tentang'),
     },
     {
       label: 'Buka Jasa',
@@ -54,12 +49,15 @@ export function getUnifiedNavItems(isVerifiedStudent: boolean): NavItemConfig[] 
   ];
 }
 
+export interface NavbarLinksProps {
+  isVerifiedStudent: boolean;
+}
+
 /**
  * NavbarLinks — 6 Menu Kapsul Konsisten (Warm Stone Pill)
  */
-export const NavbarLinks: React.FC = () => {
+export const NavbarLinks: React.FC<NavbarLinksProps> = ({ isVerifiedStudent }) => {
   const pathname = usePathname();
-  const { isVerifiedStudent } = useRole();
   const navItems = getUnifiedNavItems(isVerifiedStudent);
 
   return (

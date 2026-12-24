@@ -3,120 +3,63 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, ShieldCheck, GraduationCap, Lock } from 'lucide-react';
-import { FloatingOrbs } from '@/components/ui/FloatingOrbs';
-import { useRole } from '@/contexts/RoleContext';
-
-export interface HeroSectionProps {
-  onSearchChange?: (query: string) => void;
-  onCategorySelect?: (category: string) => void;
-  selectedCategory?: string;
-}
 
 /**
- * HeroSection Component — Editorial 3D Hero (Canvas Reference)
- *
- * Menampilkan:
- * - 4 bola 3D melayang + Rotating Circular Verified Stamp (`FloatingOrbs`)
- * - Pill status Marketplace Eksklusif Mahasiswa Aktif Terverifikasi · 42+ Kampus Indonesia
- * - Headline Instrument Serif lintas prodi ("Karya nyata mahasiswa, dari kampus untuk semua.")
- * - 2 CTA utama (`Cari Jasa Mahasiswa` & `Buka Jasa Sekarang`)
- * - 3 pilar keamanan (Escrow Protection, Verified .ac.id & KTM, Sealed Proposal Vault)
+ * HeroSection — Beranda Utama Studance (tanpa RoleContext / toggle role).
  */
-export const HeroSection: React.FC<HeroSectionProps> = () => {
-  const { isVerifiedStudent } = useRole();
-
+export const HeroSection: React.FC = () => {
   return (
-    <section
-      aria-label="Hero Utama Studance"
-      className="hero-backdrop relative pt-10 sm:pt-14 pb-16 sm:pb-24 px-4 sm:px-6 overflow-hidden"
-    >
-      <div className="max-w-7xl mx-auto relative">
-        {/* 3D Floating Orbs + Rotating Verified Stamp */}
-        <FloatingOrbs showStamp />
-
-        {/* Center Editorial Copy */}
-        <div className="max-w-3xl mx-auto text-center flex flex-col items-center relative z-10">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full neu-surface mb-6">
-            <span className="w-2 h-2 rounded-full bg-[#0F9D6E] animate-pulse" />
-            <span className="text-[12px] font-medium text-[#52525B]">
-              Marketplace Eksklusif Mahasiswa Aktif Terverifikasi ·{' '}
-              <strong className="text-[#141416]">42+ Kampus Indonesia</strong>
-            </span>
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12">
+      <div className="neu-surface rounded-[32px] px-6 sm:px-10 py-10 sm:py-14 relative overflow-hidden">
+        <div className="max-w-3xl space-y-5 relative z-10">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#E6F7F1] text-[#0F9D6E] text-[12px] font-semibold">
+            <GraduationCap className="w-4 h-4" />
+            <span>Eksklusif Mahasiswa Aktif Terverifikasi (.ac.id / KTM)</span>
           </div>
 
-          <h1 className="font-editorial text-[46px] sm:text-[66px] lg:text-[74px] leading-[1.02] tracking-[-0.02em] text-[#141416]">
-            Karya nyata mahasiswa,
-            <br />
-            <span className="italic text-[#141416]/85">
-              dari kampus untuk semua.
-            </span>
+          <h1 className="font-editorial text-[42px] sm:text-[58px] leading-[1.05] text-[#141416] tracking-[-0.02em]">
+            Ruang Karya &amp; Proyek Nyata bagi Talenta Kampus Indonesia
           </h1>
 
-          <p className="mt-5 text-[15px] sm:text-[17px] leading-relaxed text-[#52525B] max-w-xl">
-            Ubah skill kuliah lintas jurusan jadi karya dan penghasilan
-            nyata—dengan Request Scope pra-checkout, Escrow aman, dan status
-            Aktif/Sibuk ramah jadwal ujian.
+          <p className="text-[15px] sm:text-[16.5px] text-[#52525B] leading-relaxed max-w-2xl">
+            Dua mekanisme transaksi terpisah dalam satu platform:{' '}
+            <strong className="text-[#141416]">Katalog Jasa</strong> untuk memesan paket layanan
+            langsung dan <strong className="text-[#141416]">Papan Proyek</strong> untuk kebutuhan
+            khusus — seluruhnya dilindungi <strong className="text-[#141416]">Proteksi Dana</strong>{' '}
+            dan bukti portofolio bertanda tangan digital.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
+          <div className="flex flex-wrap items-center gap-3 pt-2">
             <Link
               href="/cari-jasa"
-              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#141416] text-[#F7F6F2] text-[14px] font-semibold shadow-lg hover:bg-[#27272A] transition-all"
+              className="px-6 py-3 rounded-full bg-[#141416] hover:bg-[#27272A] text-[#F7F6F2] text-[14px] font-semibold inline-flex items-center gap-2 transition-colors shadow-sm"
             >
-              <span>Cari Jasa Mahasiswa</span>
+              <span>Jelajahi Katalog Jasa</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
-              href={isVerifiedStudent ? '/etalase-saya' : '/buka-jasa'}
-              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full neu-surface text-[14px] font-semibold text-[#141416] hover:bg-white transition-all"
+              href="/cari-proyek"
+              className="px-6 py-3 rounded-full bg-[#EFECE6] hover:bg-[#E6E1D6] text-[#141416] text-[14px] font-semibold inline-flex items-center gap-2 transition-colors"
             >
-              <span>Buka Jasa Sekarang</span>
+              <span>Lihat Papan Proyek</span>
+            </Link>
+            <Link
+              href="/posting-proyek"
+              className="px-5 py-3 rounded-full border border-[#141416]/15 hover:bg-[#FFFFFF] text-[#141416] text-[13.5px] font-semibold transition-colors"
+            >
+              Posting Proyek
             </Link>
           </div>
-        </div>
 
-        {/* 3 Highlight Pillars */}
-        <div className="mt-14 max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-4 relative z-10">
-          <div className="neu-surface rounded-3xl p-5 flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl orb-3d-emerald flex items-center justify-center text-white shrink-0">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-[13.5px] font-semibold text-[#141416]">
-                Escrow Protection
-              </p>
-              <p className="text-[12px] text-[#52525B] mt-0.5">
-                Dana aman di rekening bersama hingga hasil kerja disetujui.
-              </p>
-            </div>
-          </div>
-
-          <div className="neu-surface rounded-3xl p-5 flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl orb-3d-ochre flex items-center justify-center text-white shrink-0">
-              <GraduationCap className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-[13.5px] font-semibold text-[#141416]">
-                Verified .ac.id &amp; KTM
-              </p>
-              <p className="text-[12px] text-[#52525B] mt-0.5">
-                Seluruh penyedia jasa adalah mahasiswa aktif terverifikasi.
-              </p>
-            </div>
-          </div>
-
-          <div className="neu-surface rounded-3xl p-5 flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl orb-3d-terracotta flex items-center justify-center text-white shrink-0">
-              <Lock className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-[13.5px] font-semibold text-[#141416]">
-                Sealed Proposal Vault
-              </p>
-              <p className="text-[12px] text-[#52525B] mt-0.5">
-                Penawaran proyek disegel kriptografis agar seleksi tetap adil.
-              </p>
-            </div>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-4 text-[12.5px] text-[#52525B]">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-[#0F9D6E]" />
+              Proteksi Dana hingga ACC Klien
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Lock className="w-4 h-4 text-[#2563EB]" />
+              Sealed Proposal Vault (AES-256-GCM)
+            </span>
           </div>
         </div>
       </div>

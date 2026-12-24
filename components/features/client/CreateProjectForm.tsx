@@ -1,344 +1,304 @@
 'use client';
 
-import React, { useActionState, useState } from 'react';
-import Link from 'next/link';
-import { ShieldCheck, CheckCircle2, AlertCircle } from 'lucide-react';
-import { useRole } from '@/contexts/RoleContext';
-import { simpanProyek } from '@/app/client/projects/actions';
+import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { AlertCircle, CheckCircle2, Globe, Building2 } from 'lucide-react';
 
-function formatIDR(amount: number): string {
-  return 'Rp ' + (Number(amount) || 0).toLocaleString('id-ID');
-}
-
-function getDefaultFutureDate(): string {
-  const d = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  return d.toISOString().split('T')[0];
-}
+const CATEGORIES = [
+  'Web Development',
+  'UI/UX Design',
+  'Mobile Apps',
+  'Data & AI',
+  'Graphic Design',
+  'Writing & Translation',
+  'Video & Audio',
+];
 
 /**
- * CreateProjectForm — Formulir Posting Proyek Baru (Editorial Soft-Neumorphism)
- *
- * Tetap terhubung penuh ke Server Action `simpanProyek` (`app/client/projects/actions.ts`),
- * skema validasi Zod `skemaProyek` (`lib/skema.ts` — kategori `KATEGORI_PROYEK`, anggaran >= 50.000,
- * `isCampusOnly` stringbool, `campusName`, & `tenggatWaktu` di masa depan), serta persistensi Prisma.
+ * CreateProjectForm — Terhubung ke `POST /api/v1/proyek` dengan error per field (RFC 9457).
  */
 export function CreateProjectForm() {
-  const { isAuthenticated, sessionUser } = useRole();
-  const [status, formAction, isPending] = useActionState(simpanProyek, {});
-  const [budget, setBudget] = useState<number>(
-    Number(status.nilai?.anggaran) || 500000
-  );
-  const [visType, setVisType] = useState<'umum' | 'internal'>(
-    status.nilai?.isCampusOnly === 'true' ? 'internal' : 'umum'
-  );
-  const [campusName, setCampusName] = useState<string>(
-    status.nilai?.campusName ||
-      sessionUser?.campusName ||
-      'Universitas Pertamina'
-  );
+  const router = useRouter();
+  const defaultDeadline = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
 
-  if (!isAuthenticated) {
-    return (
-      <div className="neu-surface rounded-[28px] p-10 text-center space-y-4">
-        <p className="font-editorial text-[32px] text-[#141416]">
-          Silakan masuk terlebih dahulu
-        </p>
-        <p className="text-[14px] text-[#52525B]">
-          Setiap akun Studance yang sudah masuk dapat memposting kebutuhan
-          proyek ke Bursa Proyek.
-        </p>
-        <Link
-          href="/masuk?notice=Silakan+masuk+terlebih+dahulu+untuk+memposting+proyek+baru."
-          className="inline-block px-6 py-3 rounded-full bg-[#141416] text-[#F7F6F2] text-[13.5px] font-semibold"
-        >
-          Ke Halaman Masuk
-        </Link>
-      </div>
-    );
-  }
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState(CATEGORIES[0]);
+  const [description, setDescription] = useState('');
+  const [budgetIdr, setBudgetIdr] = useState('1000000');
+  const [deadlineDate, setDeadlineDate] = useState(defaultDeadline);
+  const [visibility, setVisibility] = useState<'PUBLIC' | 'CAMPUS_ONLY'>('PUBLIC');
+  const [targetCampusDomain, setTargetCampusDomain] = useState('');
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[] | undefined>>({});
+  const [success, setSuccess] = useState('');
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+    setFieldErrors({});
+    setSuccess('');
+
+    setIsSubmitting(true);
+    try {
+      const deadlineAt = new Date(`${deadlineDate}T23:59:59.000Z`).toISOString();
+      const response = await fetch('/api/v1/proyek', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: title.trim(),
+          category,
+          description: description.trim(),
+          budgetIdr: Number(budgetIdr),
+          deadlineAt,
+          visibility,
+          targetCampusDomain:
+            visibility === 'CAMPUS_ONLY'
+              ? targetCampusDomain.trim().toLowerCase()
+              : null,
+        }),
+      });
+
+      const data = (await response.json().catch(() => null)) as {
+        id?: string;
+        detail?: string;
+        errors?: Record<string, string[] | undefined>;
+      } | null;
+
+      if (!response.ok) {
+        if (data?.errors) {
+          setFieldErrors(data.errors);
+        }
+        setFormError(data?.detail || 'Gagal memublikasikan proyek. Periksa kembali masukan.');
+        return;
+      }
+
+      setSuccess('Proyek berhasil dipublikasikan dan deposit ditahan! Mengalihkan...');
+      router.push(data?.id ? `/cari-proyek/${data.id}` : '/proyek-saya');
+      router.refresh();
+    } catch {
+      setFormError('Tidak dapat menghubungi server. Coba beberapa saat lagi.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <form
-      action={formAction}
+      onSubmit={(e) => void handleSubmit(e)}
       className="neu-surface rounded-[28px] p-6 sm:p-8 space-y-5"
     >
-      {/* Hidden fields mapped strictly to skemaProyek */}
-      <input
-        type="hidden"
-        name="isCampusOnly"
-        value={visType === 'internal' ? 'true' : 'false'}
-      />
-
-      {status.pesan && (
+      {formError && (
         <div
-          role="status"
-          aria-live="polite"
-          className={`p-4 rounded-2xl text-[13px] font-semibold flex items-start gap-2.5 ${
-            status.success
-              ? 'bg-[#E6F7F1] border border-[#0F9D6E]/25 text-[#0F9D6E]'
-              : 'bg-[#FEE2E2] border border-[#E05A47]/20 text-[#E05A47]'
-          }`}
+          role="alert"
+          className="p-3.5 rounded-2xl bg-[#FEE2E2] text-[#E05A47] text-[13px] font-medium flex items-start gap-2"
         >
-          {status.success ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-          ) : (
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          )}
-          <div className="space-y-1">
-            <span>{status.pesan}</span>
-            {status.success && (
-              <div>
-                <Link
-                  href="/cari-proyek"
-                  className="underline font-bold text-[#141416]"
-                >
-                  Lihat di Bursa Proyek →
-                </Link>
-              </div>
-            )}
-          </div>
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{formError}</span>
         </div>
       )}
 
-      {/* Judul Proyek */}
-      <div>
-        <label
-          htmlFor="judul"
-          className="text-[12.5px] font-semibold text-[#141416] block mb-1.5"
+      {success && (
+        <div
+          role="status"
+          className="p-3.5 rounded-2xl bg-[#E6F7F1] text-[#0F9D6E] text-[13px] font-medium flex items-start gap-2"
         >
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{success}</span>
+        </div>
+      )}
+
+      <div>
+        <label htmlFor="proj-title" className="text-[12px] font-semibold text-[#141416] block mb-1">
           Judul Proyek
         </label>
         <input
-          id="judul"
-          name="judul"
+          id="proj-title"
           type="text"
           required
-          defaultValue={status.nilai?.judul}
-          aria-invalid={Boolean(status.galat?.judul)}
-          placeholder="Contoh: Desain Maskot & Merchandise Dies Natalis Fakultas"
-          className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] placeholder:text-[#78716C] outline-none"
+          minLength={5}
+          maxLength={140}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          aria-invalid={Boolean(fieldErrors.title)}
+          aria-describedby={fieldErrors.title ? 'err-proj-title' : undefined}
+          placeholder="Contoh: Redesign Website Profil UMKM Kopi"
+          className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] outline-none"
         />
-        {status.galat?.judul?.[0] && (
-          <p role="alert" className="text-[12px] text-[#E05A47] mt-1">
-            {status.galat.judul[0]}
+        {fieldErrors.title?.[0] && (
+          <p id="err-proj-title" className="text-[12px] text-[#E05A47] mt-1">
+            {fieldErrors.title[0]}
           </p>
         )}
       </div>
 
-      {/* Kategori & Anggaran */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label
-            htmlFor="kategori"
-            className="text-[12.5px] font-semibold text-[#141416] block mb-1.5"
-          >
+          <label htmlFor="proj-category" className="text-[12px] font-semibold text-[#141416] block mb-1">
             Kategori
           </label>
           <select
-            id="kategori"
-            name="kategori"
-            required
-            defaultValue={status.nilai?.kategori || 'Academic & Tutoring'}
-            aria-invalid={Boolean(status.galat?.kategori)}
-            className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] outline-none"
+            id="proj-category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] outline-none"
           >
-            <option value="Academic & Tutoring">
-              Riset, Akademik &amp; Kuesioner
-            </option>
-            <option value="Writing & Translation">
-              Penulisan, Transkrip &amp; Proofreading
-            </option>
-            <option value="Graphic Design">Desain &amp; Kreatif Visual</option>
-            <option value="UI/UX Design">UI/UX &amp; Presentasi</option>
-            <option value="Data & AI">Data, Statistik &amp; Analisis</option>
-            <option value="Web Development">Teknologi &amp; Web</option>
-            <option value="Mobile Apps">Aplikasi Mobile</option>
-            <option value="Video & Audio">Dokumentasi, Foto &amp; Video</option>
+            {CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
           </select>
-          {status.galat?.kategori?.[0] && (
-            <p role="alert" className="text-[12px] text-[#E05A47] mt-1">
-              {status.galat.kategori[0]}
-            </p>
-          )}
         </div>
 
         <div>
-          <label
-            htmlFor="anggaran"
-            className="text-[12.5px] font-semibold text-[#141416] block mb-1.5"
-          >
-            Anggaran / Budget (IDR)
+          <label htmlFor="proj-budget" className="text-[12px] font-semibold text-[#141416] block mb-1">
+            Anggaran Proyek (IDR)
           </label>
           <input
-            id="anggaran"
-            name="anggaran"
+            id="proj-budget"
             type="number"
-            min={50000}
-            max={50000000}
-            step={25000}
             required
-            value={budget}
-            onChange={(e) => setBudget(Number(e.target.value))}
-            aria-invalid={Boolean(status.galat?.anggaran)}
-            className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] tabular-nums outline-none"
+            min={25000}
+            step={1000}
+            value={budgetIdr}
+            onChange={(e) => setBudgetIdr(e.target.value)}
+            aria-invalid={Boolean(fieldErrors.budgetIdr)}
+            aria-describedby={fieldErrors.budgetIdr ? 'err-proj-budget' : undefined}
+            className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] tabular-nums outline-none"
           />
-          {status.galat?.anggaran?.[0] && (
-            <p role="alert" className="text-[12px] text-[#E05A47] mt-1">
-              {status.galat.anggaran[0]}
+          {fieldErrors.budgetIdr?.[0] && (
+            <p id="err-proj-budget" className="text-[12px] text-[#E05A47] mt-1">
+              {fieldErrors.budgetIdr[0]}
             </p>
           )}
         </div>
       </div>
 
-      {/* Deskripsi & Deliverables */}
       <div>
-        <label
-          htmlFor="deskripsi"
-          className="text-[12.5px] font-semibold text-[#141416] block mb-1.5"
-        >
-          Detail &amp; Deliverables (Min. 20 karakter)
+        <label htmlFor="proj-deadline" className="text-[12px] font-semibold text-[#141416] block mb-1">
+          Tenggat Waktu
         </label>
-        <textarea
-          id="deskripsi"
-          name="deskripsi"
-          rows={4}
+        <input
+          id="proj-deadline"
+          type="date"
           required
-          defaultValue={status.nilai?.deskripsi}
-          aria-invalid={Boolean(status.galat?.deskripsi)}
-          placeholder="Ceritakan konteks proyek, output yang diharapkan, dan kriteria mahasiswa..."
-          className="w-full neu-inset rounded-2xl p-4 text-[14px] text-[#141416] placeholder:text-[#78716C] outline-none"
+          value={deadlineDate}
+          onChange={(e) => setDeadlineDate(e.target.value)}
+          aria-invalid={Boolean(fieldErrors.deadlineAt)}
+          aria-describedby={fieldErrors.deadlineAt ? 'err-proj-deadline' : undefined}
+          className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] outline-none"
         />
-        {status.galat?.deskripsi?.[0] && (
-          <p role="alert" className="text-[12px] text-[#E05A47] mt-1">
-            {status.galat.deskripsi[0]}
+        {fieldErrors.deadlineAt?.[0] && (
+          <p id="err-proj-deadline" className="text-[12px] text-[#E05A47] mt-1">
+            {fieldErrors.deadlineAt[0]}
           </p>
         )}
       </div>
 
-      {/* Tenggat Waktu & Visibilitas Proyek */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label
-            htmlFor="tenggatWaktu"
-            className="text-[12.5px] font-semibold text-[#141416] block mb-1.5"
+      <div className="space-y-2">
+        <span className="text-[12px] font-semibold text-[#141416] block">
+          Jangkauan Visibilitas
+        </span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => setVisibility('PUBLIC')}
+            className={`p-3.5 rounded-2xl border text-left transition-colors ${
+              visibility === 'PUBLIC'
+                ? 'bg-[#E6F7F1] border-[#0F9D6E] text-[#141416]'
+                : 'bg-[#F7F6F2] border-[#141416]/10 text-[#52525B]'
+            }`}
           >
-            Tenggat Waktu
-          </label>
-          <input
-            id="tenggatWaktu"
-            name="tenggatWaktu"
-            type="date"
-            required
-            defaultValue={
-              status.nilai?.tenggatWaktu || getDefaultFutureDate()
-            }
-            aria-invalid={Boolean(status.galat?.tenggatWaktu)}
-            className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] outline-none"
-          />
-          {status.galat?.tenggatWaktu?.[0] && (
-            <p role="alert" className="text-[12px] text-[#E05A47] mt-1">
-              {status.galat.tenggatWaktu[0]}
+            <p className="font-semibold text-[13.5px] inline-flex items-center gap-1.5">
+              <Globe className="w-4 h-4 text-[#0F9D6E]" /> Terbuka Umum
             </p>
-          )}
+            <p className="text-[11.5px] mt-0.5">
+              Semua mahasiswa terverifikasi nasional dapat melamar.
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setVisibility('CAMPUS_ONLY')}
+            className={`p-3.5 rounded-2xl border text-left transition-colors ${
+              visibility === 'CAMPUS_ONLY'
+                ? 'bg-[#DBEAFE] border-[#2563EB] text-[#141416]'
+                : 'bg-[#F7F6F2] border-[#141416]/10 text-[#52525B]'
+            }`}
+          >
+            <p className="font-semibold text-[13.5px] inline-flex items-center gap-1.5">
+              <Building2 className="w-4 h-4 text-[#2563EB]" /> Internal Kampus
+            </p>
+            <p className="text-[11.5px] mt-0.5">
+              Hanya mahasiswa dari domain kampus tertentu.
+            </p>
+          </button>
         </div>
 
-        <div>
-          <span className="text-[12.5px] font-semibold text-[#141416] block mb-1.5">
-            Visibilitas Proyek
-          </span>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setVisType('umum')}
-              className={`py-3 px-3 rounded-xl text-[12.5px] font-semibold border transition-all ${
-                visType === 'umum'
-                  ? 'bg-[#141416] text-[#F7F6F2] border-[#141416]'
-                  : 'bg-[#EFECE6] text-[#52525B] border-transparent'
-              }`}
+        {visibility === 'CAMPUS_ONLY' && (
+          <div className="pt-2">
+            <label
+              htmlFor="proj-campus-domain"
+              className="text-[12px] font-semibold text-[#141416] block mb-1"
             >
-              Terbuka Umum
-            </button>
-            <button
-              type="button"
-              onClick={() => setVisType('internal')}
-              className={`py-3 px-3 rounded-xl text-[12.5px] font-semibold border transition-all ${
-                visType === 'internal'
-                  ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                  : 'bg-[#EFECE6] text-[#52525B] border-transparent'
-              }`}
-            >
-              Internal Kampus
-            </button>
+              Domain Kampus Target (.ac.id)
+            </label>
+            <input
+              id="proj-campus-domain"
+              type="text"
+              required
+              value={targetCampusDomain}
+              onChange={(e) => setTargetCampusDomain(e.target.value)}
+              placeholder="universitaspertamina.ac.id"
+              aria-invalid={Boolean(fieldErrors.targetCampusDomain)}
+              aria-describedby={
+                fieldErrors.targetCampusDomain ? 'err-proj-domain' : undefined
+              }
+              className="w-full neu-inset rounded-2xl px-4 py-3 text-[13.5px] outline-none"
+            />
+            {fieldErrors.targetCampusDomain?.[0] && (
+              <p id="err-proj-domain" className="text-[12px] text-[#E05A47] mt-1">
+                {fieldErrors.targetCampusDomain[0]}
+              </p>
+            )}
           </div>
-        </div>
+        )}
       </div>
 
-      {visType === 'internal' && (
-        <div>
-          <label
-            htmlFor="campusName"
-            className="text-[12.5px] font-semibold text-[#141416] block mb-1.5"
-          >
-            Nama Kampus Target
-          </label>
-          <input
-            id="campusName"
-            name="campusName"
-            type="text"
-            required
-            value={campusName}
-            onChange={(e) => setCampusName(e.target.value)}
-            aria-invalid={Boolean(status.galat?.campusName)}
-            className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] outline-none"
-          />
-          {status.galat?.campusName?.[0] && (
-            <p role="alert" className="text-[12px] text-[#E05A47] mt-1">
-              {status.galat.campusName[0]}
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* Tags Keahlian Opsional */}
       <div>
-        <label
-          htmlFor="keahlian"
-          className="text-[12.5px] font-semibold text-[#141416] block mb-1.5"
-        >
-          Tag Keahlian Terkait (Opsional, pisahkan dengan koma)
+        <label htmlFor="proj-desc" className="text-[12px] font-semibold text-[#141416] block mb-1">
+          Deskripsi Kebutuhan (min. 20 karakter)
         </label>
-        <input
-          id="keahlian"
-          name="keahlian"
-          type="text"
-          defaultValue={status.nilai?.keahlian}
-          placeholder="Contoh: Survei, SPSS, Desain Grafis, Next.js"
-          className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] placeholder:text-[#78716C] outline-none"
+        <textarea
+          id="proj-desc"
+          rows={5}
+          required
+          minLength={20}
+          maxLength={5000}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          aria-invalid={Boolean(fieldErrors.description)}
+          aria-describedby={fieldErrors.description ? 'err-proj-desc' : undefined}
+          placeholder="Jelaskan tujuan proyek, deliverables yang diharapkan, dan kriteria penerimaan..."
+          className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] outline-none"
         />
-      </div>
-
-      {/* Info Deposit Escrow */}
-      <div className="p-4 rounded-2xl bg-[#E6F7F1] border border-[#0F9D6E]/20 flex items-start gap-3 text-[13px] text-[#52525B]">
-        <ShieldCheck className="w-5 h-5 text-[#0F9D6E] shrink-0 mt-0.5" />
-        <div>
-          <p className="font-semibold text-[#141416]">Info Deposit Escrow</p>
-          <p className="mt-0.5">
-            Posting proyek gratis. Deposit Escrow sebesar{' '}
-            <strong className="text-[#141416] tabular-nums">
-              {formatIDR(budget)}
-            </strong>{' '}
-            baru dibayarkan setelah kamu memilih satu mahasiswa pemenang
-            proposal.
+        {fieldErrors.description?.[0] && (
+          <p id="err-proj-desc" className="text-[12px] text-[#E05A47] mt-1">
+            {fieldErrors.description[0]}
           </p>
-        </div>
+        )}
       </div>
 
       <button
         type="submit"
-        disabled={isPending}
-        className="w-full py-3.5 rounded-full bg-[#141416] text-[#F7F6F2] text-[14px] font-semibold hover:bg-[#27272A] transition-colors disabled:opacity-50"
+        disabled={isSubmitting}
+        className="w-full py-3.5 rounded-full bg-[#141416] hover:bg-[#27272A] text-[#F7F6F2] text-[14px] font-semibold transition-colors disabled:opacity-50"
       >
-        {isPending ? 'Mempublikasikan Proyek...' : 'Publikasikan Proyek Sekarang'}
+        {isSubmitting ? 'Memproses & Menahan Deposit...' : 'Publikasikan Proyek & Tahan Deposit'}
       </button>
     </form>
   );

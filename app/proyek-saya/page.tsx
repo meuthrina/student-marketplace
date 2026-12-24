@@ -1,103 +1,47 @@
-import React, { Suspense } from 'react';
-import { createHash } from 'node:crypto';
-import { connection } from 'next/server';
+import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
-import { sesiWajib } from '@/lib/dal';
-import { daftarProyekMilik } from '@/lib/layanan/projects';
-import {
-  ProyekSayaClient,
-  type SubmittedBidSummary,
-} from '@/components/features/projects/ProyekSayaClient';
-import type { Project, ProjectScope, ProjectStatus } from '@/types';
+import { requireSession } from '@/lib/auth/guards';
+import { db } from '@/lib/db';
+import { ProyekSayaClient } from '@/components/features/projects/ProyekSayaClient';
 
 export const metadata: Metadata = {
   title: 'Proyek Saya | Studance',
-  description:
-    'Kelola proyek yang diposting dan pantau proposal tersegel di Studance.',
 };
 
-async function ProyekSayaFetcher() {
-  await connection();
-  const pengguna = await sesiWajib();
 
-  let postedProjects: Project[] = [];
-  let applications: SubmittedBidSummary[] = [];
-
+export default async function ProyekSayaPage() {
+  let session;
   try {
-    const dbProjects = await daftarProyekMilik(pengguna);
-
-    postedProjects = dbProjects.map((p) => ({
-      id: p.id,
-      title: p.title,
-      description: p.description,
-      category: p.category,
-      budget: p.budget,
-      deadline: p.deadline.toISOString(),
-      scope: (p.isCampusOnly ? 'CAMPUS_SPECIFIC' : 'PUBLIC') as ProjectScope,
-      targetCampus: p.campusName || undefined,
-      clientId: p.id,
-      clientName:
-        p.isCampusOnly && p.campusName
-          ? `${p.campusName}`
-          : 'Klien Studance',
-      clientAvatar: '',
-      skillTags: p.skills
-        ? p.skills
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : [],
-      status: (p.status as ProjectStatus) || 'OPEN',
-      createdAt: p.createdAt.toISOString(),
-      isCampusOnly: p.isCampusOnly,
-      skills: p.skills
-        ? p.skills
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : [],
-      bidsCount: p.bidsCount || p.bids.length,
-    }));
-
-    applications = dbProjects.flatMap((p) =>
-      p.bids.map((b) => {
-        const digest = createHash('sha256')
-          .update(`${b.id}:${b.projectId}:${b.bidAmount}`)
-          .digest('hex')
-          .slice(0, 24);
-        return {
-          id: b.id,
-          projectId: b.projectId,
-          projectTitle: p.title,
-          bidAmount: b.bidAmount,
-          durationDays: b.durationDays,
-          status: b.status,
-          receiptPreview: `sha256:${digest}...`,
-        };
-      })
-    );
-  } catch (err) {
-    console.error('Gagal memuat data Proyek Saya dari PostgreSQL:', err);
+    session = await requireSession();
+  } catch {
+    redirect('/masuk?notice=Silakan+masuk+untuk+mengelola+proyek+kamu.');
   }
+
+  const projects = await db.project.findMany({
+    where: { clientId: session.userId },
+    orderBy: { createdAt: 'desc' },
+    include: {
+      _count: { select: { proposals: true } },
+    },
+  });
 
   return (
     <ProyekSayaClient
-      postedProjects={postedProjects}
-      applications={applications}
+      initialProjects={projects.map((p) => ({
+        id: p.id,
+        title: p.title,
+        category: p.category,
+        description: p.description,
+        budgetIdr: p.budgetIdr,
+        deadlineAt: p.deadlineAt.toISOString(),
+        visibility: p.visibility,
+        targetCampusDomain: p.targetCampusDomain,
+        status: p.status,
+        depositStatus: p.depositStatus,
+        proposalCount: p._count.proposals,
+      }))}
     />
   );
 }
 
-export default function ProyekSayaPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 text-center text-sm text-[#78716C]">
-          Memuat data Proyek Saya dari PostgreSQL...
-        </div>
-      }
-    >
-      <ProyekSayaFetcher />
-    </Suspense>
-  );
-}
+export const instant = false;

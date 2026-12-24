@@ -4,35 +4,32 @@ import React, { Suspense } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, Store, Briefcase, GraduationCap, User } from 'lucide-react';
-import { useRole } from '@/contexts/RoleContext';
+import type { NavUser } from '@/components/layout/types';
+
+export interface MobileNavProps {
+  user: NavUser | null;
+}
 
 /**
  * MobileNav — Navigasi Bawah Seluler (<= 640px)
- *
- * Menggunakan sistem akun terpadu (tanpa pemisahan Buyer/Seller):
- * - Beranda (/beranda)
- * - Cari Jasa (/cari-jasa)
- * - Cari Proyek (/cari-proyek)
- * - Buka Jasa (/buka-jasa atau /etalase-saya jika Mahasiswa Terverifikasi)
- * - Profil / Masuk (/profil atau /masuk jika Guest)
  */
-function MobileNavContent() {
+function MobileNavContent({ user }: MobileNavProps) {
   const pathname = usePathname();
-  const { isAuthenticated, isVerifiedStudent } = useRole();
+  const isAuthenticated = user !== null;
+  const isVerifiedStudent = user?.studentStatus === 'VERIFIED';
 
   const items = [
     {
       label: 'Beranda',
-      href: '/beranda',
+      href: '/',
       icon: Home,
-      active: pathname === '/' || pathname === '/beranda',
+      active: pathname === '/',
     },
     {
       label: 'Cari Jasa',
       href: '/cari-jasa',
       icon: Store,
-      active:
-        pathname.startsWith('/cari-jasa') || pathname.startsWith('/services'),
+      active: pathname.startsWith('/cari-jasa'),
     },
     {
       label: 'Proyek',
@@ -40,8 +37,7 @@ function MobileNavContent() {
       icon: Briefcase,
       active:
         pathname.startsWith('/cari-proyek') ||
-        pathname.startsWith('/posting-proyek') ||
-        pathname.startsWith('/projects'),
+        pathname.startsWith('/posting-proyek'),
     },
     {
       label: isVerifiedStudent ? 'Etalase' : 'Buka Jasa',
@@ -57,9 +53,7 @@ function MobileNavContent() {
       icon: User,
       active:
         pathname.startsWith('/profil') ||
-        pathname.startsWith('/profile') ||
-        pathname.startsWith('/masuk') ||
-        pathname.startsWith('/login'),
+        pathname.startsWith('/masuk'),
     },
   ];
 
@@ -94,10 +88,10 @@ function MobileNavContent() {
   );
 }
 
-export const MobileNav: React.FC = () => {
+export const MobileNav: React.FC<MobileNavProps> = ({ user }) => {
   return (
     <Suspense fallback={null}>
-      <MobileNavContent />
+      <MobileNavContent user={user} />
     </Suspense>
   );
 };

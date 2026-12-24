@@ -1,210 +1,167 @@
-'use client';
-
-import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRole } from '@/contexts/RoleContext';
-import { mockPortfolios } from '@/lib/mockData';
+import { redirect } from 'next/navigation';
+import type { Metadata } from 'next';
+import { GraduationCap, Shield, BadgeCheck } from 'lucide-react';
+import { requireSession } from '@/lib/auth/guards';
+import { listProviderProofs } from '@/lib/dal/portofolio';
+import { PortfolioVerifyModal } from '@/components/features/portofolio/PortfolioVerifyModal';
 
-function getInitials(name = ''): string {
-  return (
-    name
-      .trim()
-      .split(/\s+/)
-      .map((w) => w[0])
-      .join('')
-      .slice(0, 2)
-      .toUpperCase() || 'ST'
-  );
+export const metadata: Metadata = {
+  title: 'Profil & Portofolio Terverifikasi | Studance',
+};
+
+
+function formatIdr(amount: number): string {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(amount);
 }
 
-/**
- * ProfilPage (/profil & /profile) — Identitas Akun Terpadu, Sakelar Status Akademik, Edit Bio, & Galeri Sampel Karya
- */
-export default function ProfilPage() {
-  const {
-    isAuthenticated,
-    isVerifiedStudent,
-    sessionUser,
-    academicStatus,
-    toggleAcademicStatus,
-  } = useRole();
-
-  const [customName, setCustomName] = useState<string | null>(null);
-  const [customBio, setCustomBio] = useState<string | null>(null);
-  const [savedNotice, setSavedNotice] = useState('');
-
-  if (!isAuthenticated || !sessionUser) {
-    return (
-      <div className="max-w-md mx-auto px-4 py-20 text-center space-y-4">
-        <p className="font-editorial text-[34px] text-[#141416]">
-          Masuk untuk melihat Profil
-        </p>
-        <Link
-          href="/masuk?notice=Silakan+masuk+untuk+mengakses+Profil+Saya."
-          className="inline-block px-6 py-3 rounded-full bg-[#141416] text-[#F7F6F2] text-[13.5px] font-semibold"
-        >
-          Masuk
-        </Link>
-      </div>
-    );
+export default async function ProfilPage() {
+  let session;
+  try {
+    session = await requireSession();
+  } catch {
+    redirect('/masuk?notice=Silakan+masuk+untuk+melihat+profil+dan+portofolio.');
   }
 
-  const displayName = customName ?? sessionUser.name;
-  const displayBio =
-    customBio ??
-    (isVerifiedStudent
-      ? `Mahasiswa aktif ${sessionUser.major || 'Kampus'} ${
-          sessionUser.campusName || 'Universitas Pertamina'
-        }. Siap berkolaborasi dengan Request Scope & proteksi Escrow.`
-      : 'Pengguna aktif Studance untuk kolaborasi jasa dan proyek bersama talenta mahasiswa terverifikasi.');
-
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavedNotice('Perubahan informasi profil berhasil disimpan.');
-  };
+  const proofs = await listProviderProofs(session.userId);
+  const isVerified = session.studentStatus === 'VERIFIED';
 
   return (
-    <div className="max-w-4xl w-full mx-auto px-4 sm:px-6 pt-8 pb-20 space-y-6">
-      {/* Header Identitas & Sakelar Status Akademik */}
-      <div className="neu-surface rounded-[28px] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-8 pb-20 space-y-6">
+      <div className="neu-surface rounded-[32px] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="w-16 h-16 rounded-full bg-[#141416] text-[#F7F6F2] flex items-center justify-center text-[20px] font-bold shrink-0">
-            {getInitials(displayName)}
+            {session.name.slice(0, 2).toUpperCase()}
           </div>
-          <div>
-            <h1 className="font-editorial text-[32px] leading-tight text-[#141416]">
-              {displayName}
+          <div className="space-y-1">
+            <h1 className="font-editorial text-[34px] leading-tight text-[#141416]">
+              {session.name}
             </h1>
-            <p className="text-[13px] text-[#78716C]">{sessionUser.email}</p>
-            {isVerifiedStudent ? (
-              <span className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E6F7F1] text-[#0F9D6E] text-[11.5px] font-semibold">
-                Mahasiswa Aktif Terverifikasi 🎓 ·{' '}
-                {sessionUser.campusName || 'Universitas Pertamina'}
-              </span>
-            ) : (
-              <Link
-                href="/verifikasi-mahasiswa"
-                className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11.5px] font-semibold hover:bg-[#FDE68A]"
-              >
-                🎓 Aktivasi Verifikasi Mahasiswa (.ac.id) →
-              </Link>
-            )}
+            <p className="text-[13px] text-[#52525B]">{session.email}</p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {isVerified && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E6F7F1] text-[#0F9D6E] text-[11.5px] font-semibold">
+                  <GraduationCap className="w-3.5 h-3.5" />
+                  Mahasiswa Aktif Terverifikasi
+                  {session.campusDomain ? ` (${session.campusDomain})` : ''}
+                </span>
+              )}
+              {session.role === 'ADMIN' && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#141416] text-[#F7F6F2] text-[11.5px] font-semibold">
+                  <Shield className="w-3 h-3" /> Administrator
+                </span>
+              )}
+              {!isVerified && session.role !== 'ADMIN' && (
+                <Link
+                  href="/verifikasi-mahasiswa"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11.5px] font-semibold hover:bg-[#FDE68A]"
+                >
+                  Status: {session.studentStatus} — Verifikasi Sekarang
+                </Link>
+              )}
+            </div>
           </div>
         </div>
 
-        {isVerifiedStudent && (
-          <button
-            type="button"
-            onClick={() => void toggleAcademicStatus()}
-            className={`px-4 py-2.5 rounded-full text-[13px] font-semibold self-start sm:self-auto ${
-              academicStatus === 'aktif'
-                ? 'bg-[#E6F7F1] text-[#0F9D6E]'
-                : 'bg-[#FEE2E2] text-[#E05A47]'
-            }`}
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/dompet"
+            className="px-4 py-2.5 rounded-full bg-[#EFECE6] text-[#141416] text-[13px] font-semibold"
           >
-            {academicStatus === 'aktif'
-              ? '🟢 Status: Aktif'
-              : '🔴 Status: Sibuk'}
-          </button>
-        )}
+            Dompet
+          </Link>
+          <Link
+            href="/pesanan"
+            className="px-4 py-2.5 rounded-full bg-[#141416] text-[#F7F6F2] text-[13px] font-semibold"
+          >
+            Pesanan
+          </Link>
+        </div>
       </div>
 
-      {savedNotice && (
-        <div
-          role="status"
-          className="p-3.5 rounded-2xl bg-[#E6F7F1] border border-[#0F9D6E]/25 text-[#0F9D6E] text-[13px] font-semibold"
-        >
-          {savedNotice}
-        </div>
-      )}
-
-      {/* Edit Informasi Profil */}
-      <form
-        onSubmit={handleSave}
-        className="neu-surface rounded-[28px] p-6 sm:p-8 space-y-4"
-      >
-        <h2 className="text-[17px] font-semibold text-[#141416]">
-          Edit Informasi Profil
-        </h2>
-        <div>
-          <label
-            htmlFor="prof-name"
-            className="text-[12px] font-semibold text-[#141416] block mb-1"
-          >
-            Nama Lengkap
-          </label>
-          <input
-            id="prof-name"
-            type="text"
-            required
-            value={displayName}
-            onChange={(e) => setCustomName(e.target.value)}
-            className="w-full neu-inset rounded-2xl px-4 py-3 text-[14px] text-[#141416] outline-none"
-          />
-        </div>
-        <div>
-          <label
-            htmlFor="prof-bio"
-            className="text-[12px] font-semibold text-[#141416] block mb-1"
-          >
-            Bio Singkat
-          </label>
-          <textarea
-            id="prof-bio"
-            rows={3}
-            value={displayBio}
-            onChange={(e) => setCustomBio(e.target.value)}
-            className="w-full neu-inset rounded-2xl p-4 text-[14px] text-[#141416] outline-none"
-          />
-        </div>
-        <button
-          type="submit"
-          className="px-6 py-2.5 rounded-full bg-[#141416] hover:bg-[#27272A] text-[#F7F6F2] text-[13.5px] font-semibold"
-        >
-          Simpan Perubahan
-        </button>
-      </form>
-
-      {/* Galeri Sampel Karya */}
-      <div className="neu-surface rounded-[28px] p-6 sm:p-8">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-[17px] font-semibold text-[#141416]">
-            Galeri Sampel Karya Terverifikasi
-          </h2>
-          {isVerifiedStudent && (
-            <span className="text-[11.5px] font-semibold text-[#0F9D6E]">
-              SHA-256 Verified Work
+      {/* Portofolio Bertanda Tangan Digital Ed25519 */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <span className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#0F9D6E]">
+              Platform-Signed Attestation (Ed25519)
             </span>
-          )}
+            <h2 className="font-editorial text-[32px] leading-tight text-[#141416]">
+              Portofolio Terverifikasi ({proofs.length})
+            </h2>
+          </div>
         </div>
 
-        {isVerifiedStudent ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {mockPortfolios.map((p) => (
-              <div
-                key={p.id}
-                className="p-4 rounded-2xl bg-white border border-[#141416]/8 space-y-1.5"
-              >
-                <span className="text-[11px] font-semibold text-[#0F9D6E]">
-                  {p.category} ·{' '}
-                  {new Date(p.uploadDate).getFullYear()}
-                </span>
-                <p className="text-[14.5px] font-semibold text-[#141416]">
-                  {p.title}
-                </p>
-                <p className="text-[12.5px] text-[#52525B] line-clamp-2">
-                  {p.description}
-                </p>
-              </div>
-            ))}
+        {proofs.length === 0 ? (
+          <div className="neu-surface rounded-[28px] p-10 text-center space-y-2">
+            <BadgeCheck className="w-8 h-8 text-[#78716C] mx-auto" />
+            <p className="font-semibold text-[#141416]">
+              Belum ada bukti penyelesaian portofolio.
+            </p>
+            <p className="text-[13px] text-[#52525B]">
+              Setiap pesanan jasa atau proyek yang di-ACC klien otomatis menerbitkan bukti
+              bertanda tangan digital <strong>Ed25519</strong> di sini.
+            </p>
           </div>
         ) : (
-          <p className="text-[13.5px] text-[#78716C]">
-            Belum ada sampel karya yang diunggah. Verifikasi status mahasiswa
-            untuk membangun portofolio terverifikasi kampus.
-          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {proofs.map((proof) => {
+              const title =
+                proof.order.service?.title ||
+                proof.order.project?.title ||
+                `Pesanan #${proof.orderId.slice(0, 8)}`;
+              return (
+                <article
+                  key={proof.id}
+                  className="neu-surface rounded-3xl p-5 space-y-3 flex flex-col justify-between"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#EFECE6] text-[11px] font-semibold text-[#141416]">
+                        {proof.order.orderType}
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                          proof.signingKey.isRevoked
+                            ? 'bg-[#FEE2E2] text-[#E05A47]'
+                            : 'bg-[#E6F7F1] text-[#0F9D6E]'
+                        }`}
+                      >
+                        {proof.signingKey.isRevoked ? 'Kunci Dicabut' : 'Tertanda Ed25519'}
+                      </span>
+                    </div>
+
+                    <h3 className="font-bold text-[16px] text-[#141416]">{title}</h3>
+                    <p className="text-[13px] font-semibold text-[#141416] tabular-nums">
+                      Nilai: {formatIdr(proof.order.amountIdr)}
+                    </p>
+                    <p className="font-mono text-[11px] text-[#52525B] break-all">
+                      SHA-256: {proof.deliverableSha256}
+                    </p>
+                  </div>
+
+                  <div className="pt-2 border-t border-[#141416]/8 flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] text-[#78716C]">
+                      {new Date(proof.signedAt).toLocaleDateString('id-ID')}
+                    </span>
+                    <PortfolioVerifyModal
+                      proofId={proof.id}
+                      title={title}
+                      deliverableSha256={proof.deliverableSha256}
+                    />
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }
+
+export const instant = false;

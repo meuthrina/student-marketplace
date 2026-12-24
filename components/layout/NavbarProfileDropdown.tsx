@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   User as UserIcon,
   Store,
@@ -11,10 +12,12 @@ import {
   HelpCircle,
   LogOut,
   ArrowRight,
+  GraduationCap,
 } from 'lucide-react';
-import { useRole } from '@/contexts/RoleContext';
+import type { NavUser } from './types';
 
 export interface NavbarProfileDropdownProps {
+  user: NavUser;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -31,7 +34,8 @@ function DropdownLinkItem({ href, icon: Icon, label, onClick }: DropdownLinkProp
     <Link
       href={href}
       onClick={onClick}
-      className="w-full px-3 py-2 rounded-xl text-[13px] font-medium text-[#141416] hover:bg-[#EFECE6] flex items-center gap-2.5 transition-colors"
+      role="menuitem"
+      className="w-full px-3 py-2 rounded-xl text-[13px] font-medium text-[#141416] hover:bg-[#EFECE6] flex items-center gap-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141416]"
     >
       <Icon className="w-4 h-4 text-[#52525B] shrink-0" />
       <span>{label}</span>
@@ -41,29 +45,34 @@ function DropdownLinkItem({ href, icon: Icon, label, onClick }: DropdownLinkProp
 
 /**
  * NavbarProfileDropdown — Unified Account Dropdown (Tanpa Toggle Buyer/Seller)
- *
- * Menampilkan:
- * - Identitas pengguna + badge Mahasiswa Aktif Terverifikasi 🎓 atau Administrator
- * - Sakelar Status Akademik (Aktif / Sibuk) KHUSUS jika Mahasiswa Terverifikasi
- * - Daftar menu terpadu: Profil Saya, Etalase Jasa Saya (khusus Mahasiswa Verified), Proyek Saya, Dompet & Withdraw, Panel Admin (khusus Admin)
- * - Highlight Verifikasi Mahasiswa (khusus User Umum belum verifikasi)
- * - Pusat Bantuan & Komplain + Keluar
  */
 export const NavbarProfileDropdown: React.FC<NavbarProfileDropdownProps> = ({
+  user,
   isOpen,
   onClose,
 }) => {
-  const {
-    sessionUser,
-    academicStatus,
-    toggleAcademicStatus,
-    logout,
-  } = useRole();
+  const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
 
-  if (!isOpen || !sessionUser) return null;
+  if (!isOpen) return null;
 
-  const isVerified = Boolean(sessionUser.isVerifiedStudent);
-  const isAdmin = Boolean(sessionUser.isAdmin || sessionUser.activeRole === 'ADMIN');
+  const isVerified = user.studentStatus === 'VERIFIED';
+  const isAdmin = user.role === 'ADMIN';
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await fetch('/api/auth/sign-out', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+    } finally {
+      setSigningOut(false);
+      onClose();
+      router.push('/masuk');
+      router.refresh();
+    }
+  };
 
   return (
     <div
@@ -74,21 +83,24 @@ export const NavbarProfileDropdown: React.FC<NavbarProfileDropdownProps> = ({
       {/* Header Identitas */}
       <div className="pb-3 border-b border-[#141416]/8">
         <p className="text-[14.5px] font-bold text-[#141416] truncate">
-          {sessionUser.name}
+          {user.name}
         </p>
-        <p className="text-[12px] text-[#78716C] truncate">{sessionUser.email}</p>
+        <p className="text-[12px] text-[#78716C] truncate">{user.email}</p>
 
         {isVerified && (
-          <div className="mt-2 space-y-1">
-            {sessionUser.campusName && (
-              <p className="text-[12px] font-medium text-[#52525B]">
-                {sessionUser.campusName}
-              </p>
-            )}
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E6F7F1] text-[#0F9D6E] text-[11px] font-semibold">
-              Mahasiswa Aktif Terverifikasi 🎓
-            </span>
-          </div>
+          <span className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E6F7F1] text-[#0F9D6E] text-[11px] font-semibold">
+            <GraduationCap className="w-3.5 h-3.5" />
+            Mahasiswa Aktif Terverifikasi
+          </span>
+        )}
+
+        {isVerified && (
+          <p className="mt-1.5 text-[11.5px] text-[#52525B]">
+            Status ketersediaan:{' '}
+            <strong className={user.isAvailable ? 'text-[#0F9D6E]' : 'text-[#E05A47]'}>
+              {user.isAvailable ? 'Aktif' : 'Sibuk'}
+            </strong>
+          </p>
         )}
 
         {isAdmin && (
@@ -97,36 +109,6 @@ export const NavbarProfileDropdown: React.FC<NavbarProfileDropdownProps> = ({
           </span>
         )}
       </div>
-
-      {/* Sakelar Status Akademik (HANYA jika Mahasiswa Terverifikasi) */}
-      {isVerified && (
-        <div className="py-3 border-b border-[#141416]/8">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12.5px] font-semibold text-[#141416]">
-              {academicStatus === 'aktif' ? '🟢 Status: Aktif' : '🔴 Status: Sibuk'}
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={academicStatus === 'aktif'}
-              aria-label="Ubah status akademik Aktif atau Sibuk"
-              onClick={() => void toggleAcademicStatus()}
-              className={`w-11 h-6 rounded-full p-0.5 transition-colors ${
-                academicStatus === 'aktif' ? 'bg-[#0F9D6E]' : 'bg-[#E05A47]'
-              }`}
-            >
-              <div
-                className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                  academicStatus === 'aktif' ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-          <p className="text-[11px] text-[#78716C] mt-1">
-            Nonaktifkan sementara saat ujian/sibuk kuliah.
-          </p>
-        </div>
-      )}
 
       {/* Daftar Menu Utama */}
       <div className="py-2 space-y-0.5">
@@ -165,14 +147,14 @@ export const NavbarProfileDropdown: React.FC<NavbarProfileDropdownProps> = ({
           />
         )}
 
-        {/* Highlight Verifikasi Mahasiswa (HANYA di dalam dropdown untuk User Umum) */}
         {!isVerified && !isAdmin && (
           <Link
             href="/verifikasi-mahasiswa"
             onClick={onClose}
+            role="menuitem"
             className="w-full mt-2 px-3 py-2.5 rounded-2xl bg-[#FEF3C7] hover:bg-[#FDE68A] text-[#92400E] text-[12.5px] font-semibold text-left flex items-center justify-between transition-colors"
           >
-            <span>🎓 Verifikasi Mahasiswa (Buka Jasa)</span>
+            <span>Verifikasi Mahasiswa (Buka Jasa)</span>
             <ArrowRight className="w-3.5 h-3.5 shrink-0" />
           </Link>
         )}
@@ -188,14 +170,13 @@ export const NavbarProfileDropdown: React.FC<NavbarProfileDropdownProps> = ({
         />
         <button
           type="button"
-          onClick={() => {
-            onClose();
-            void logout();
-          }}
-          className="w-full px-3 py-2 rounded-xl text-[13px] font-medium text-[#E05A47] hover:bg-[#FEE2E2]/60 flex items-center gap-2.5 transition-colors"
+          role="menuitem"
+          disabled={signingOut}
+          onClick={() => void handleSignOut()}
+          className="w-full px-3 py-2 rounded-xl text-[13px] font-medium text-[#E05A47] hover:bg-[#FEE2E2]/60 flex items-center gap-2.5 transition-colors disabled:opacity-50"
         >
           <LogOut className="w-4 h-4" />
-          <span>Keluar</span>
+          <span>{signingOut ? 'Keluar...' : 'Keluar'}</span>
         </button>
       </div>
     </div>

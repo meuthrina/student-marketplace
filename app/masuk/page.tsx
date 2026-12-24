@@ -9,33 +9,14 @@ export const metadata: Metadata = {
     'Satu akun terpadu untuk memesan jasa, memposting proyek, maupun membuka jasa mahasiswa terverifikasi.',
 };
 
+export const instant = false;
+
 export interface MasukPageProps {
   searchParams?: Promise<{ notice?: string }>;
 }
 
-async function MasukContent({
-  searchParams,
-  showDemoAccounts,
-}: {
-  searchParams?: Promise<{ notice?: string }>;
-  showDemoAccounts: boolean;
-}) {
+export default async function MasukPage({ searchParams }: MasukPageProps) {
   const resolved = searchParams ? await searchParams : {};
-  return (
-    <LoginForm
-      showDemoAccounts={showDemoAccounts}
-      loginNotice={resolved.notice}
-    />
-  );
-}
-
-/**
- * Halaman Masuk Akun (/masuk) — Editorial Soft-Neumorphism
- */
-export default function MasukPage({ searchParams }: MasukPageProps) {
-  const showDemoAccounts =
-    process.env.NODE_ENV !== 'production' ||
-    process.env.NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS === 'true';
 
   return (
     <div className="max-w-md w-full mx-auto px-4 pt-10 pb-20">
@@ -50,20 +31,11 @@ export default function MasukPage({ searchParams }: MasukPageProps) {
           </p>
         </div>
 
-        <React.Suspense
-          fallback={
-            <LoginForm showDemoAccounts={showDemoAccounts} />
-          }
-        >
-          <MasukContent
-            searchParams={searchParams}
-            showDemoAccounts={showDemoAccounts}
-          />
-        </React.Suspense>
+        <LoginForm loginNotice={resolved.notice} />
       </div>
 
       <div className="text-center text-[12.5px] text-[#78716C] mt-5">
-        <Link href="/beranda" className="hover:text-[#141416] font-medium">
+        <Link href="/" className="hover:text-[#141416] font-medium">
           &larr; Kembali ke Beranda
         </Link>
       </div>

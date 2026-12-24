@@ -1,11 +1,19 @@
-import { ProposalSecretPayload } from './proposal-vault';
+/**
+ * File lib/crypto/input-validator.ts berfungsi sebagai gerbang validasi dan normalisasi
+ * masukan ketat di batas kriptografi (Trust Boundary) sebelum data diproses lebih lanjut,
+ * mencegah properti asing (allowlist), inkonsistensi karakter Unicode (NFC), maupun
+ * nilai angka tidak valid secara fail-closed.
+ */
 
 /**
  * Modul Validasi & Normalisasi Masukan di Batas Kriptografi (Trust Boundary)
  * Platform: Studance (Student Freelance Marketplace)
- * Mematuhi OWASP Input Validation Cheat Sheet & Materi Pekan 6 Kriptografi
+ * Mematuhi OWASP Input Validation Cheat Sheet & KEPUTUSAN.md (ADR-03)
  */
 
+import { ProposalSecretPayload } from './proposal-vault';
+
+// Custom error khusus untuk menandai kegagalan validasi masukan di batas kriptografi
 export class ValidationError extends Error {
   constructor(message: string) {
     super(message);
@@ -13,6 +21,59 @@ export class ValidationError extends Error {
   }
 }
 
+// Memastikan masukan adalah string non-kosong dan menyeragamkannya ke format Unicode NFC
+export function normalizeNfcString(value: unknown, fieldName: string): string {
+  if (typeof value !== 'string') {
+    throw new ValidationError(`Invalid${fieldName}: ${fieldName} wajib berupa string.`);
+  }
+  const normalized = value.trim().normalize('NFC');
+  if (normalized.length === 0) {
+    throw new ValidationError(`Invalid${fieldName}: ${fieldName} tidak boleh kosong.`);
+  }
+  return normalized;
+}
+
+// Memastikan masukan berupa plain object dan menolak properti apa pun di luar allowlist
+export function assertStrictObjectKeys(
+  raw: unknown,
+  allowedFields: ReadonlySet<string>,
+  contextName = 'Input'
+): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new ValidationError(
+      `Invalid${contextName}Structure: Masukan ${contextName} wajib berupa objek JSON terstruktur.`
+    );
+  }
+
+  const record = raw as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!allowedFields.has(key)) {
+      throw new ValidationError(
+        `StrictAllowlistViolation: Properti asing '${key}' ditolak di batas kriptografi.`
+      );
+    }
+  }
+  return record;
+}
+
+// Memastikan nilai adalah bilangan bulat positif aman (> 0) dan menolak NaN, Infinity, bool, atau string
+export function assertPositiveSafeInt(value: unknown, fieldName: string): number {
+  if (
+    typeof value === 'boolean' ||
+    typeof value !== 'number' ||
+    Number.isNaN(value) ||
+    !Number.isFinite(value) ||
+    !Number.isSafeInteger(value) ||
+    value <= 0
+  ) {
+    throw new ValidationError(
+      `Invalid${fieldName}: ${fieldName} wajib berupa bilangan bulat positif terhingga (bukan NaN/Infinity/bool/negatif).`
+    );
+  }
+  return value;
+}
+
+// Daftar properti resmi yang diizinkan pada objek data rahasia proposal
 const ALLOWED_PROPOSAL_FIELDS = new Set([
   'studentId',
   'proyekId',
@@ -22,96 +83,29 @@ const ALLOWED_PROPOSAL_FIELDS = new Set([
   'attachmentBuffer',
 ]);
 
-/**
- * Memvalidasi dan menormalkan masukan proposal di batas sistem (boundary) sebelum
- * diteruskan ke modul kriptografi.
- *
- * Menerapkan prinsip:
- * 1. Strict Allowlist: Menolak objek yang memuat properti tambahan / asing.
- * 2. Normalisasi Unicode: Menyamakan representasi biner teks via Unicode NFC (Normalization Form C).
- * 3. Tipe Ketat & Numerik Aman: Menolak boolean, NaN, Infinity, dan bilangan non-positif.
- * 4. Fail-closed: Melemparkan ValidationError deskriptif seketika saat anomali terdeteksi.
- *
- * @param raw Objek mentah masukan pengguna/klien
- * @returns ProposalSecretPayload yang telah dinormalkan dan aman
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function validateAndNormalizeProposalInput(raw: any): ProposalSecretPayload {
-  // 1. Validasi struktur objek dasar
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new ValidationError('InvalidInputStructure: Masukan proposal wajib berupa objek JSON terstruktur.');
-  }
+// Memvalidasi dan menormalisasi seluruh field proposal sebelum masuk ke enkripsi proposal-vault
+export function validateAndNormalizeProposalInput(raw: unknown): ProposalSecretPayload {
+  // 1. Pastikan struktur objek bersih dari properti asing
+  const record = assertStrictObjectKeys(raw, ALLOWED_PROPOSAL_FIELDS, 'Proposal');
 
-  // 2. Strict Allowlist: Tolak properti asing di luar skema
-  const keys = Object.keys(raw);
-  for (const key of keys) {
-    if (!ALLOWED_PROPOSAL_FIELDS.has(key)) {
-      throw new ValidationError(
-        `StrictAllowlistViolation: Properti asing '${key}' ditolak di batas kriptografi.`
-      );
-    }
-  }
+  // 2. Normalisasi string dan validasi angka positif untuk setiap field wajib
+  const studentId = normalizeNfcString(record.studentId, 'StudentId');
+  const proyekId = normalizeNfcString(record.proyekId, 'ProyekId');
+  const nominalPenawaran = assertPositiveSafeInt(record.nominalPenawaran, 'NominalPenawaran');
+  const durasiHari = assertPositiveSafeInt(record.durasiHari, 'DurasiHari');
+  const pesanProposal = normalizeNfcString(record.pesanProposal, 'PesanProposal');
 
-  // 3. Validasi & Normalisasi studentId
-  if (typeof raw.studentId !== 'string' || raw.studentId.trim().length === 0) {
-    throw new ValidationError('InvalidStudentId: studentId wajib berupa string non-kosong.');
-  }
-  const studentId = raw.studentId.trim().normalize('NFC');
-
-  // 4. Validasi & Normalisasi proyekId
-  if (typeof raw.proyekId !== 'string' || raw.proyekId.trim().length === 0) {
-    throw new ValidationError('InvalidProyekId: proyekId wajib berupa string non-kosong.');
-  }
-  const proyekId = raw.proyekId.trim().normalize('NFC');
-
-  // 5. Validasi nominalPenawaran (bilangan bulat positif terhingga, tolak boolean)
-  if (
-    typeof raw.nominalPenawaran === 'boolean' ||
-    typeof raw.nominalPenawaran !== 'number' ||
-    Number.isNaN(raw.nominalPenawaran) ||
-    !Number.isFinite(raw.nominalPenawaran) ||
-    !Number.isInteger(raw.nominalPenawaran) ||
-    raw.nominalPenawaran <= 0
-  ) {
-    throw new ValidationError(
-      'InvalidNominalPenawaran: nominalPenawaran wajib berupa bilangan bulat positif terhingga (bukan NaN/Infinity/bool/negatif).'
-    );
-  }
-  const nominalPenawaran = raw.nominalPenawaran;
-
-  // 6. Validasi durasiHari (bilangan bulat positif terhingga, tolak boolean)
-  if (
-    typeof raw.durasiHari === 'boolean' ||
-    typeof raw.durasiHari !== 'number' ||
-    Number.isNaN(raw.durasiHari) ||
-    !Number.isFinite(raw.durasiHari) ||
-    !Number.isInteger(raw.durasiHari) ||
-    raw.durasiHari <= 0
-  ) {
-    throw new ValidationError(
-      'InvalidDurasiHari: durasiHari wajib berupa bilangan bulat positif terhingga (bukan NaN/Infinity/bool/negatif).'
-    );
-  }
-  const durasiHari = raw.durasiHari;
-
-  // 7. Validasi & Normalisasi pesanProposal
-  if (typeof raw.pesanProposal !== 'string' || raw.pesanProposal.trim().length === 0) {
-    throw new ValidationError('InvalidPesanProposal: pesanProposal wajib berupa teks string non-kosong.');
-  }
-  const pesanProposal = raw.pesanProposal.trim().normalize('NFC');
-
-  // 8. Validasi attachmentBuffer opsional
+  // 3. Jika lampiran file disertakan, pastikan formatnya benar-benar Buffer biner
   let attachmentBuffer: Buffer | undefined = undefined;
-  if (raw.attachmentBuffer !== undefined && raw.attachmentBuffer !== null) {
-    if (!Buffer.isBuffer(raw.attachmentBuffer)) {
+  if (record.attachmentBuffer !== undefined && record.attachmentBuffer !== null) {
+    if (!Buffer.isBuffer(record.attachmentBuffer)) {
       throw new ValidationError(
         'InvalidAttachmentBuffer: attachmentBuffer wajib berupa instance Buffer biner yang valid.'
       );
     }
-    attachmentBuffer = raw.attachmentBuffer;
+    attachmentBuffer = record.attachmentBuffer;
   }
 
-  // Kembalikan salinan baru (sanitized & normalized copy)
   return {
     studentId,
     proyekId,
@@ -121,4 +115,3 @@ export function validateAndNormalizeProposalInput(raw: any): ProposalSecretPaylo
     attachmentBuffer,
   };
 }
-

@@ -1,48 +1,82 @@
-import React, { Suspense } from "react";
-import Link from "next/link";
-import { Shield } from "lucide-react";
-import { sesiWajib } from "@/lib/dal";
-import { boleh } from "@/lib/otorisasi";
-import AdminClient from "./AdminClient";
+import { redirect } from 'next/navigation';
+import type { Metadata } from 'next';
+import { AuthGuardError, requireRole } from '@/lib/auth/guards';
+import { listDisputeTickets, listPendingKtmVerifications } from '@/lib/dal/admin';
+import { db } from '@/lib/db';
+import { AdminClient } from '@/app/admin/AdminClient';
 
-async function AdminGuard() {
-  const pengguna = await sesiWajib();
+export const metadata: Metadata = {
+  title: 'Panel Administrator | Studance',
+};
 
-  if (!boleh(pengguna, "pengguna:lihat")) {
-    return (
-      <div className="max-w-md mx-auto px-4 py-20 text-center space-y-4">
-        <div className="w-14 h-14 rounded-full bg-[#141416] text-[#F7F6F2] flex items-center justify-center mx-auto">
-          <Shield size={24} />
-        </div>
-        <h1 className="font-editorial text-3xl text-[#141416]">
-          Akses Ditolak (403)
-        </h1>
-        <p className="text-sm text-[#52525B]">
-          Halaman ini hanya dapat diakses oleh Administrator Studance.
-        </p>
-        <Link
-          href="/beranda"
-          className="inline-flex items-center justify-center rounded-full bg-[#141416] text-[#F7F6F2] px-5 py-2.5 text-sm font-medium"
-        >
-          Kembali ke Beranda
-        </Link>
-      </div>
-    );
+
+export default async function AdminPage() {
+  try {
+    await requireRole('ADMIN');
+  } catch (error) {
+    if (error instanceof AuthGuardError && error.status === 401) {
+      redirect('/masuk?notice=Silakan+masuk+sebagai+Administrator.');
+    }
+    redirect('/');
   }
 
-  return <AdminClient />;
-}
+  const [ktmRows, disputeRows, serviceRows, projectRows] = await Promise.all([
+    listPendingKtmVerifications(),
+    listDisputeTickets(),
+    db.service.findMany({
+      take: 25,
+      orderBy: { createdAt: 'desc' },
+      include: { provider: { select: { name: true } } },
+    }),
+    db.project.findMany({
+      take: 25,
+      orderBy: { createdAt: 'desc' },
+      include: { client: { select: { name: true } } },
+    }),
+  ]);
 
-export default function AdminPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="max-w-md mx-auto px-4 py-20 text-center text-sm text-[#78716C]">
-          Memverifikasi otorisasi Administrator...
-        </div>
-      }
-    >
-      <AdminGuard />
-    </Suspense>
+    <AdminClient
+      initialKtmQueue={ktmRows.map((r) => ({
+        id: r.id,
+        userName: r.user.name,
+        userEmail: r.user.email,
+        campusName: r.campusName,
+        campusDomain: r.campusDomain,
+        nim: r.nim,
+        ktmFileId: r.ktmFile?.id ?? null,
+        createdAt: r.createdAt.toISOString(),
+      }))}
+      initialDisputes={disputeRows.map((d) => ({
+        id: d.id,
+        orderId: d.order.id,
+        orderType: d.order.orderType,
+        amountIdr: d.order.amountIdr,
+        openedByName: d.openedBy.name,
+        reason: d.reason,
+        status: d.status,
+        createdAt: d.createdAt.toISOString(),
+      }))}
+      initialListings={[
+        ...serviceRows.map((s) => ({
+          id: s.id,
+          listingType: 'SERVICE' as const,
+          title: s.title,
+          category: s.category,
+          ownerName: s.provider.name,
+          status: s.status,
+        })),
+        ...projectRows.map((p) => ({
+          id: p.id,
+          listingType: 'PROJECT' as const,
+          title: p.title,
+          category: p.category,
+          ownerName: p.client.name,
+          status: p.status,
+        })),
+      ]}
+    />
   );
 }
+
+export const instant = false;

@@ -1,90 +1,100 @@
-'use client';
-
-import React, { useEffect } from 'react';
+import React from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useRole } from '@/contexts/RoleContext';
+import { redirect } from 'next/navigation';
+import type { Metadata } from 'next';
+import { GraduationCap, ShieldCheck, Wallet, ArrowRight } from 'lucide-react';
+import { requireSession } from '@/lib/auth/guards';
 
-export default function BukaJasaPage() {
-  const router = useRouter();
-  const { isAuthenticated, isVerifiedStudent } = useRole();
+export const metadata: Metadata = {
+  title: 'Buka Jasa Mahasiswa | Studance',
+  description:
+    'Aktifkan status Mahasiswa Terverifikasi (.ac.id / KTM) untuk memajang paket jasa di etalase Studance.',
+};
 
-  useEffect(() => {
-    if (isVerifiedStudent) {
-      router.replace('/etalase-saya');
-    }
-  }, [isVerifiedStudent, router]);
+
+export default async function BukaJasaPage() {
+  let session = null;
+  try {
+    session = await requireSession();
+  } catch {
+    session = null;
+  }
+
+  if (session?.studentStatus === 'VERIFIED') {
+    redirect('/etalase-saya');
+  }
 
   return (
-    <div className="max-w-5xl w-full mx-auto px-4 sm:px-6 pt-8 pb-20">
-      <div className="neu-surface rounded-[32px] p-7 sm:p-12 text-center flex flex-col items-center">
-        <span className="px-3.5 py-1 rounded-full bg-[#E6F7F1] text-[#0F9D6E] text-[12px] font-semibold mb-4">
-          🎓 Khusus Mahasiswa Aktif Indonesia
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-12 pb-20 space-y-6">
+      <div className="neu-surface rounded-[32px] p-8 sm:p-10 space-y-6">
+        <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#E6F7F1] text-[#0F9D6E] text-[12px] font-semibold">
+          <GraduationCap className="w-4 h-4" />
+          Eksklusif Mahasiswa Aktif Terverifikasi
         </span>
-        <h1 className="font-editorial text-[42px] sm:text-[58px] leading-[1.04] max-w-2xl text-[#141416]">
-          Ubah keahlian kuliahmu jadi{' '}
-          <span className="italic text-[#52525B]">
-            etalase jasa terverifikasi.
-          </span>
+
+        <h1 className="font-editorial text-[38px] sm:text-[48px] leading-tight text-[#141416]">
+          Monetisasi Keahlian Kuliahmu Sejak Sebelum Lulus
         </h1>
-        <p className="text-[15px] text-[#52525B] mt-4 max-w-xl leading-relaxed">
-          Tidak terbatas jurusan IT—mahasiswa Psikologi, Komunikasi, Sastra,
-          Statistika, DKV, hingga Hukum dapat menawarkan jasanya dengan
-          perlindungan Escrow.
+
+        <p className="text-[14.5px] text-[#52525B] leading-relaxed">
+          Untuk menjaga kepercayaan klien dan mencegah penipuan, etalase jasa hanya dibuka bagi
+          mahasiswa aktif yang lolos verifikasi email kampus <strong>.ac.id</strong> (OTP
+          HMAC-SHA256) atau unggah <strong>foto KTM terenkripsi</strong>.
         </p>
 
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          {!isAuthenticated ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+          <div className="p-4 rounded-2xl bg-[#F7F6F2] border border-[#141416]/8 space-y-1.5">
+            <ShieldCheck className="w-5 h-5 text-[#0F9D6E]" />
+            <h2 className="font-semibold text-[14px] text-[#141416]">
+              Sakelar Aktif / Sibuk
+            </h2>
+            <p className="text-[12.5px] text-[#52525B]">
+              Nonaktifkan penerimaan pesanan sementara saat musim UTS/UAS agar jadwal kuliah tetap
+              aman.
+            </p>
+          </div>
+          <div className="p-4 rounded-2xl bg-[#F7F6F2] border border-[#141416]/8 space-y-1.5">
+            <Wallet className="w-5 h-5 text-[#141416]" />
+            <h2 className="font-semibold text-[14px] text-[#141416]">
+              Proteksi Dana &amp; Portofolio Ed25519
+            </h2>
+            <p className="text-[12.5px] text-[#52525B]">
+              Setiap pesanan yang di-ACC klien otomatis cair ke saldo aktif dan membentuk bukti
+              portofolio kriptografis.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-3 pt-2">
+          {session ? (
+            <Link
+              href="/verifikasi-mahasiswa"
+              className="px-6 py-3.5 rounded-full bg-[#141416] hover:bg-[#27272A] text-[#F7F6F2] text-[14px] font-semibold inline-flex items-center gap-2"
+            >
+              <span>Mulai Verifikasi Mahasiswa</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          ) : (
             <>
               <Link
                 href="/daftar"
-                className="px-6 py-3.5 rounded-full bg-[#141416] text-[#F7F6F2] text-[14px] font-semibold shadow-md hover:bg-[#27272A] transition-colors"
+                className="px-6 py-3.5 rounded-full bg-[#141416] hover:bg-[#27272A] text-[#F7F6F2] text-[14px] font-semibold inline-flex items-center gap-2"
               >
-                Daftar &amp; Mulai Buka Jasa
+                <span>Daftar &amp; Verifikasi</span>
+                <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
                 href="/masuk"
-                className="px-6 py-3.5 rounded-full bg-[#EFECE6] hover:bg-[#E6E1D6] text-[#141416] text-[14px] font-semibold transition-colors"
+                className="px-6 py-3.5 rounded-full bg-[#EFECE6] hover:bg-[#E6E1D6] text-[#141416] text-[14px] font-semibold"
               >
-                Sudah punya akun? Masuk
+                Sudah Punya Akun? Masuk
               </Link>
             </>
-          ) : (
-            <Link
-              href="/verifikasi-mahasiswa"
-              className="px-7 py-3.5 rounded-full bg-[#141416] text-[#F7F6F2] text-[14px] font-semibold shadow-md hover:bg-[#27272A] transition-colors"
-            >
-              🎓 Verifikasi Status Mahasiswa Sekarang
-            </Link>
           )}
         </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mt-8">
-        {[
-          {
-            title: 'Bebas Atur Jadwal Kuliah',
-            desc: 'Gunakan Sakelar Status Aktif / Sibuk kapan saja saat musim ujian atau padat tugas.',
-          },
-          {
-            title: 'Pembayaran Aman Escrow',
-            desc: 'Tidak ada drama klien kabur—dana sudah diamankan sebelum kamu mulai bekerja.',
-          },
-          {
-            title: 'Portofolio Terverifikasi',
-            desc: 'Setiap pesanan selesai menambah rating dan reputasi resmi di profil Studance-mu.',
-          },
-        ].map((item) => (
-          <div key={item.title} className="neu-card rounded-[24px] p-6">
-            <h3 className="text-[16px] font-semibold text-[#141416]">
-              {item.title}
-            </h3>
-            <p className="text-[13.5px] text-[#52525B] mt-2 leading-relaxed">
-              {item.desc}
-            </p>
-          </div>
-        ))}
       </div>
     </div>
   );
 }
+
+export const instant = false;

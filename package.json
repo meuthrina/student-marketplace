@@ -13,6 +13,7 @@
     "test:crypto": "tsx lib/crypto/tests/crypto-scenario.test.ts && tsx lib/crypto/tests/symmetric.test.ts && tsx lib/crypto/tests/key-and-validation.test.ts"
   },
   "dependencies": {
+    "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "better-auth": "^1.7.30",

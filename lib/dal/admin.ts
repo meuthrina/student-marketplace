@@ -1,0 +1,247 @@
+/**
+ * File ini berfungsi sebagai Data Access Layer (DAL) khusus Administrator (/admin):
+ * seluruh fungsi di dalamnya dilindungi oleh guard `requireRole('ADMIN')` untuk menangani
+ * antrean & keputusan verifikasi KTM mahasiswa, mediasi sengketa pesanan beserta aliran
+ * dana escrow (cair ke mahasiswa atau refund ke klien), serta takedown listing jasa/proyek.
+ */
+
+// Memastikan seluruh operasi administratif, mutasi ledger, dan audit hanya berjalan di server
+import 'server-only';
+import { db } from '@/lib/db';
+import { requireRole } from '@/lib/auth/guards';
+import {
+  resolveDisputeSchema,
+  reviewKtmSchema,
+  takedownListingSchema,
+  type ResolveDisputeInput,
+  type ReviewKtmInput,
+  type TakedownListingInput,
+} from '@/lib/validations/admin';
+import { refundOrderOnDispute, releaseOrderOnAcc } from '@/lib/ledger';
+import { appendAuditLog } from '@/security/runtime/audit-logger';
+import { DalError } from './errors';
+
+// Mencatat setiap keputusan strategis Admin ke dalam audit log berantai (audit.jsonl)
+function safeAdminAudit(
+  event: 'ktm.reviewed' | 'dispute.resolved' | 'moderation.action',
+  metadata: Record<string, string | number | boolean | null>,
+  actorId: string
+) {
+  try {
+    appendAuditLog(event, metadata, { actorId });
+  } catch {
+    // Jangan gagalkan operasi admin bila kunci audit lokal belum disetel di dev.
+  }
+}
+
+// Mengambil daftar pengajuan verifikasi KTM manual yang masih menunggu (PENDING), diurutkan dari yang terlama
+export async function listPendingKtmVerifications(requestHeaders?: Headers) {
+  await requireRole('ADMIN', requestHeaders);
+
+  return db.studentVerification.findMany({
+    where: { method: 'KTM_MANUAL', status: 'PENDING' },
+    orderBy: { createdAt: 'asc' },
+    include: {
+      user: { select: { id: true, name: true, email: true } },
+      ktmFile: { select: { id: true, originalName: true, mimeType: true, sizeBytes: true } },
+    },
+  });
+}
+
+// Memutuskan persetujuan (APPROVED) atau penolakan (REJECTED) atas pengajuan KTM mahasiswa
+export async function reviewKtmVerification(
+  rawInput: ReviewKtmInput,
+  requestHeaders?: Headers
+) {
+  const admin = await requireRole('ADMIN', requestHeaders);
+  const input = reviewKtmSchema.parse(rawInput);
+
+  const verification = await db.studentVerification.findUnique({
+    where: { id: input.verificationId },
+  });
+  if (!verification) {
+    throw new DalError(404, 'VERIFICATION_NOT_FOUND', 'Pengajuan verifikasi tidak ditemukan.');
+  }
+  if (verification.status !== 'PENDING') {
+    throw new DalError(409, 'ALREADY_REVIEWED', 'Pengajuan verifikasi ini sudah diputuskan.');
+  }
+
+  // Transaksi atomik: perbarui status tiket verifikasi dan status mahasiswa pada tabel User sekaligus
+  const reviewedAt = new Date();
+  const updated = await db.$transaction(async (tx) => {
+    const nextVerification = await tx.studentVerification.update({
+      where: { id: verification.id },
+      data: {
+        status: input.decision,
+        reviewedByAdminId: admin.userId,
+        reviewedAt,
+        rejectionReason: input.decision === 'REJECTED' ? input.rejectionReason ?? null : null,
+      },
+    });
+
+    await tx.user.update({
+      where: { id: verification.userId },
+      data: {
+        studentStatus: input.decision === 'APPROVED' ? 'VERIFIED' : 'REJECTED',
+      },
+    });
+
+    return nextVerification;
+  });
+
+  safeAdminAudit(
+    'ktm.reviewed',
+    {
+      verificationId: verification.id,
+      targetUserId: verification.userId,
+      decision: input.decision,
+    },
+    admin.userId
+  );
+
+  return updated;
+}
+
+// Mengambil daftar tiket sengketa pesanan yang masih terbuka atau sedang ditinjau Admin
+export async function listDisputeTickets(requestHeaders?: Headers) {
+  await requireRole('ADMIN', requestHeaders);
+
+  return db.disputeTicket.findMany({
+    where: { status: { in: ['OPEN', 'UNDER_REVIEW'] } },
+    orderBy: { createdAt: 'asc' },
+    include: {
+      openedBy: { select: { id: true, name: true, email: true } },
+      order: {
+        select: {
+          id: true,
+          orderType: true,
+          amountIdr: true,
+          clientId: true,
+          providerId: true,
+          status: true,
+        },
+      },
+    },
+  });
+}
+
+// Menyelesaikan sengketa pesanan dan mengeksekusi perpindahan dana escrow sesuai putusan Admin
+export async function resolveDisputeTicket(
+  rawInput: ResolveDisputeInput,
+  requestHeaders?: Headers
+) {
+  const admin = await requireRole('ADMIN', requestHeaders);
+  const input = resolveDisputeSchema.parse(rawInput);
+
+  const ticket = await db.disputeTicket.findUnique({
+    where: { id: input.disputeId },
+    include: { order: true },
+  });
+  if (!ticket) {
+    throw new DalError(404, 'DISPUTE_NOT_FOUND', 'Tiket sengketa tidak ditemukan.');
+  }
+  if (!['OPEN', 'UNDER_REVIEW'].includes(ticket.status)) {
+    throw new DalError(409, 'DISPUTE_ALREADY_RESOLVED', 'Tiket sengketa sudah diselesaikan.');
+  }
+
+  // Transaksi atomik: arahkan dana tertahan (escrow) ke mahasiswa atau refund ke klien, lalu tutup tiket
+  const resolvedAt = new Date();
+  const updated = await db.$transaction(async (tx) => {
+    if (input.decision === 'RESOLVED_RELEASE_PROVIDER') {
+      // Putusan memenangkan mahasiswa: cairkan dana escrow ke saldo aktif penyedia jasa
+      await releaseOrderOnAcc(tx, {
+        clientId: ticket.order.clientId,
+        providerId: ticket.order.providerId,
+        orderId: ticket.order.id,
+        amountIdr: ticket.order.amountIdr,
+        actorUserId: admin.userId,
+      });
+
+      await tx.order.update({
+        where: { id: ticket.order.id },
+        data: { status: 'COMPLETED_ACC', approvedAt: resolvedAt },
+      });
+    } else {
+      // Putusan memenangkan klien: kembalikan dana escrow ke kantong saldo refund klien
+      await refundOrderOnDispute(tx, {
+        clientId: ticket.order.clientId,
+        orderId: ticket.order.id,
+        amountIdr: ticket.order.amountIdr,
+        actorUserId: admin.userId,
+        note: `Putusan mediasi Admin: ${input.resolutionNote}`,
+      });
+
+      await tx.order.update({
+        where: { id: ticket.order.id },
+        data: { status: 'REFUNDED' },
+      });
+    }
+
+    return tx.disputeTicket.update({
+      where: { id: ticket.id },
+      data: {
+        status: input.decision,
+        mediatorAdminId: admin.userId,
+        resolutionNote: input.resolutionNote,
+        resolvedAt,
+      },
+    });
+  });
+
+  safeAdminAudit(
+    'dispute.resolved',
+    {
+      disputeId: ticket.id,
+      orderId: ticket.order.id,
+      decision: input.decision,
+    },
+    admin.userId
+  );
+
+  return updated;
+}
+
+// Menurunkan (takedown) layanan jasa atau proyek yang melanggar ketentuan platform
+export async function takedownListing(
+  rawInput: TakedownListingInput,
+  requestHeaders?: Headers
+) {
+  const admin = await requireRole('ADMIN', requestHeaders);
+  const input = takedownListingSchema.parse(rawInput);
+
+  // Cabang 1: Takedown pada katalog jasa (SERVICE)
+  if (input.listingType === 'SERVICE') {
+    const existing = await db.service.findUnique({ where: { id: input.listingId } });
+    if (!existing) {
+      throw new DalError(404, 'SERVICE_NOT_FOUND', 'Layanan jasa tidak ditemukan.');
+    }
+    const updated = await db.service.update({
+      where: { id: input.listingId },
+      data: { status: 'TAKEDOWN', moderationReason: input.reason },
+    });
+
+    safeAdminAudit(
+      'moderation.action',
+      { listingType: 'SERVICE', listingId: input.listingId, action: 'TAKEDOWN' },
+      admin.userId
+    );
+    return updated;
+  }
+
+  // Cabang 2: Takedown pada papan proyek (PROJECT)
+  const existing = await db.project.findUnique({ where: { id: input.listingId } });
+  if (!existing) {
+    throw new DalError(404, 'PROJECT_NOT_FOUND', 'Proyek tidak ditemukan.');
+  }
+  const updated = await db.project.update({
+    where: { id: input.listingId },
+    data: { status: 'TAKEDOWN', moderationReason: input.reason },
+  });
+
+  safeAdminAudit(
+    'moderation.action',
+    { listingType: 'PROJECT', listingId: input.listingId, action: 'TAKEDOWN' },
+    admin.userId
+  );
+  return updated;
+}

@@ -1087,3 +1087,28 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - `docs/praktikum/modul-11.md` (baru, laporan teknis Modul 11)
 - **Deskripsi Perubahan & Alasan Teknis:** Melakukan reproduksi terkontrol dan mitigasi kerentanan A01, A05, A02, A03, A07, dan A09 pada aplikasi Studance beserta dokumentasi bukti sebelum/sesudah dan uji unit terisolasi.
 - **Korelasi Mata Kuliah:** Keamanan Komputasi & Siber (OWASP Top 10:2025, Security Headers, Rate Limiting, Security Logging) & Pengembangan Aplikasi Web (Next.js App Router, Prisma ORM, Zod, Vitest).
+
+
+## 2026-12-25 00:00–03:20 WIB — Refactor Arsitektur Studance v2 (Fase 4, Fase 5, & Fase 6)
+- **Alat / Model:** Gemini (Antigravity IDE)
+- **Tujuan & Ringkasan Prompt:** Menyelaraskan seluruh kode, skema basis data, autentikasi, kriptografi, API, antarmuka kanonikal Bahasa Indonesia, dan pengujian otomatis ke arsitektur Studance v2 (`docs/kebutuhan.md`, `docs/arsitektur.md`, `KEPUTUSAN.md` `ADR-01`–`ADR-06`).
+- **Bagian Kode / Berkas yang Terdampak:**
+  - **Fase 4 (Skema & Kontrak):** `prisma/schema.prisma`, `prisma/migrations/20261224155549_init_studance_v2/`, `docs/api/openapi.yaml`, `docs/api/index.html`, `docs/kebutuhan.md`, `docs/arsitektur.md`, `docs/keterlacakan.md`, `KEPUTUSAN.md`.
+  - **Fase 5 (`5.1`–`5.6`):**
+    - `5.1`: Pembersihan rute duplikat & kode legacy (`app/(auth)/`, `app/services/`, `app/projects/`, `contexts/RoleContext.tsx`, `lib/mockData.ts`, `lib/session.ts`, `lib/data.ts`, modul `kurs`, SVG bawaan Next.js).
+    - `5.2`: Fondasi `lib/db.ts`, `lib/api/problem.ts` (RFC 9457), `lib/crypto/` (HKDF 4 purpose, AES-256-GCM, OTP HMAC-SHA256, Ed25519), `security/runtime/` (audit log berantai, file validator magic bytes, rate limiter), `lib/auth/` (`@node-rs/argon2` + guards), `prisma/seed.ts`.
+    - `5.3`: Validasi Zod 4 (`lib/validations/*`), Buku Besar Proteksi Dana (`lib/ledger/index.ts`), Shared DAL (`lib/dal/*`).
+    - `5.4`: 17 Route Handler (`/api/auth/[...all]` & 7 kelompok `/api/v1/**`).
+    - `5.5A`–`5.5D`: Refactor seluruh rute UI kanonikal Bahasa Indonesia (`/`, `/masuk`, `/daftar`, `/verifikasi-mahasiswa`, `/cari-jasa`, `/buka-jasa`, `/etalase-saya`, `/cari-proyek`, `/posting-proyek`, `/proyek-saya`, `/chat`, `/pesanan`, `/dompet`, `/profil`, `/admin`, `/notifikasi`) dan `prisma/jadikan-admin.ts`.
+    - `5.6`: Penghapusan `.next/`, 4 lib legacy (`prisma.ts`, `dal.ts`, `otorisasi.ts`, `skema.ts`), penggantian `tests/` lama dengan 3 suite uji v2, serta penyesuaian `cacheComponents` (`<Suspense>` & `instant = false`).
+  - **Fase 6 (`6.1`–`6.3`):**
+    - `6.1`: 4 suite uji integrasi (`tests/integration/*`), pembaruan `security/access-test.md` (21 negatif : 8 positif), dan sinkronisasi bukti di `docs/keterlacakan.md`.
+    - `6.2`: Penghapusan 15 file yatim, hardening `proxy.ts` (9 rute privat), `Dockerfile` (`node:24-alpine`), `compose.yaml` (`127.0.0.1`), dan *secret scan* bersih.
+    - `6.3`: Sinkronisasi `README.md`, `AI_LOG.md`, pembuatan `.agents/context/timeline.md`, dan penambahan aturan wajib pembaruan timeline di `AGENTS.md`.
+- **Korelasi Mata Kuliah:** PAW (`052355` — Next.js 16, Prisma 7, DAL, REST API RFC 9457, Server Actions, UI responsif-aksesibel), Kriptografi (`052357` — Argon2id, HKDF-SHA256, AES-256-GCM + AAD, OTP HMAC-SHA256, Ed25519 + `revokedKeyIds`, hash-chained audit log), Keamanan Siber (`052353` — RBAC/ABAC, Anti-IDOR, magic bytes, rate limiter, hardening container & isolasi port `127.0.0.1`).
+- **Verifikasi yang Dilakukan (Node `v24.24.0`):**
+  - `npm run db:test` → migrasi `20261224155549_init_studance_v2` sukses pada `studance_test` (`exit code 0`).
+  - `npx tsc --noEmit` → `exit code 0` (`0` error global).
+  - `npx vitest run` → `7/7` file test lulus, `41/41` skenario lulus (`exit code 0`).
+  - `npm run build` → Next.js 16.5.1 Turbopack sukses, `32/32` halaman selesai di-generate (`exit code 0`).
+  - `git grep` secret scan → `0` temuan kunci privat / token API di file ter-track Git.

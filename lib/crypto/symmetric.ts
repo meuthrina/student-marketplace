@@ -1,31 +1,55 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+/**
+ * File lib/crypto/symmetric.ts berfungsi sebagai modul enkripsi simetris terautentikasi
+ * (AEAD) menggunakan algoritma AES-256-GCM untuk mengamankan data sensitif (seperti
+ * proposal proyek dan foto KTM) lengkap dengan perlindungan integritas data (AuthTag)
+ * dan pengikatan konteks (AAD) agar data tidak bisa ditukar antar-pengguna atau proyek.
+ */
 
 /**
- * Modul Enkripsi Simetris Berbasis AES-256-GCM (NIST SP 800-38D)
+ * Modul Enkripsi Terautentikasi AES-256-GCM (NIST SP 800-38D)
  * Platform: Studance (Student Freelance Marketplace)
- * Mata Kuliah: Kriptografi (Sub-CPMK 1, 2, 3 - Pekan 4)
+ * Acuan: KEPUTUSAN.md (ADR-03 — Proposal Proyek & Foto KTM)
  */
 
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { deriveSubkey, type KeyPurpose } from './key-manager';
+import { normalizeNfcString } from './input-validator';
+
+// Konstanta parameter kriptografi AES-256-GCM sesuai standar NIST SP 800-38D
 export const ALGORITHM = 'aes-256-gcm';
-export const NONCE_LENGTH = 12; // 96-bit Initial Vector / Nonce per NIST SP 800-38D
-export const TAG_LENGTH = 16;   // 128-bit Authentication Tag (GHASH)
-export const KEY_LENGTH = 32;   // 256-bit Key Length (AES-256)
+export const NONCE_LENGTH = 12; // 96-bit IV/Nonce unik per enkripsi
+export const TAG_LENGTH = 16;   // 128-bit Authentication Tag untuk cek integritas
+export const KEY_LENGTH = 32;   // 256-bit ukuran kunci simetris
+export const DEFAULT_KEY_VERSION = 'v1';
 
-/**
- * Membangkitkan kunci simetris 256-bit (32 byte) menggunakan CSPRNG sistem operasi (CSPRNG).
- */
+// Struktur paket terenkripsi berformat Base64 yang siap disimpan ke kolom database Prisma
+export interface SealedPacket {
+  ciphertext: string;
+  nonce: string;
+  authTag: string;
+  keyVersion: string;
+}
+
+// Membuat string AAD standar untuk mengikat data proposal ke ID proyek dan ID mahasiswa tertentu
+export function buildProposalAad(projectId: string, studentId: string): string {
+  const normProjectId = normalizeNfcString(projectId, 'ProjectId');
+  const normStudentId = normalizeNfcString(studentId, 'StudentId');
+  return `proposal|proyek:${normProjectId}|student:${normStudentId}`;
+}
+
+// Membuat string AAD standar untuk mengikat foto KTM ke ID pengguna dan ID verifikasi tertentu
+export function buildKtmAad(userId: string, verificationId: string): string {
+  const normUserId = normalizeNfcString(userId, 'UserId');
+  const normVerificationId = normalizeNfcString(verificationId, 'VerificationId');
+  return `ktm|user:${normUserId}|req:${normVerificationId}`;
+}
+
+// Menghasilkan kunci simetris acak 256-bit (32 byte)
 export function generateSymmetricKey(): Buffer {
   return randomBytes(KEY_LENGTH);
 }
 
-/**
- * Mengenkrpsi plaintext menggunakan mode AES-256-GCM (Authenticated Encryption with Associated Data / AEAD).
- *
- * @param key Kunci simetris 32 byte (256-bit)
- * @param plaintext Plaintext berupa Buffer atau string
- * @param aad Additional Authenticated Data opsional (data konteks yang diverifikasi integritasnya tanpa dienkripsi)
- * @returns Buffer paket terpadu berurutan: [Nonce (12B) || Ciphertext (N B) || AuthTag (16B)]
- */
+// Mengenkripsi data menjadi satu Buffer utuh: [Nonce (12B) || Ciphertext || AuthTag (16B)]
 export function encryptPayload(
   key: Buffer,
   plaintext: Buffer | string,
@@ -37,37 +61,27 @@ export function encryptPayload(
     );
   }
 
-  // Bangkitkan 96-bit nonce unik menggunakan CSPRNG
+  // Buat nonce acak baru di setiap operasi enkripsi agar ciphertext selalu unik
   const nonce = randomBytes(NONCE_LENGTH);
   const cipher = createCipheriv(ALGORITHM, key, nonce);
 
-  // Sematkan AAD jika disertakan
+  // Sisipkan AAD (jika ada) agar ikut diautentikasi oleh AuthTag tanpa ikut dienkripsi
   if (aad !== undefined) {
-    const aadBuffer = Buffer.isBuffer(aad) ? aad : Buffer.from(aad, 'utf-8');
+    const aadBuffer = Buffer.isBuffer(aad) ? aad : Buffer.from(aad.normalize('NFC'), 'utf-8');
     cipher.setAAD(aadBuffer);
   }
 
   const plaintextBuffer = Buffer.isBuffer(plaintext)
     ? plaintext
-    : Buffer.from(plaintext, 'utf-8');
+    : Buffer.from(plaintext.normalize('NFC'), 'utf-8');
 
   const ciphertext = Buffer.concat([cipher.update(plaintextBuffer), cipher.final()]);
   const authTag = cipher.getAuthTag();
 
-  // Susun paket terpadu: [Nonce (12B) || Ciphertext || AuthTag (16B)]
   return Buffer.concat([nonce, ciphertext, authTag]);
 }
 
-/**
- * Mendekripsi paket terpadu dan memverifikasi integritas autentikasi AES-256-GCM.
- * Menerapkan prinsip fail-closed: jika ada modifikasi 1 bit saja pada nonce, ciphertext,
- * authTag, atau AAD, fungsi akan langsung menggagalkan operasi dan melempar error deskriptif.
- *
- * @param key Kunci simetris 32 byte (256-bit)
- * @param encryptedPackage Buffer paket terpadu [Nonce (12B) || Ciphertext || AuthTag (16B)]
- * @param aad Additional Authenticated Data yang wajib identik dengan saat proses enkripsi
- * @returns Buffer plaintext asli yang telah didekripsi
- */
+// Memecah paket Buffer [Nonce || Ciphertext || AuthTag] dan mendekripsinya secara fail-closed
 export function decryptPayload(
   key: Buffer,
   encryptedPackage: Buffer,
@@ -86,7 +100,7 @@ export function decryptPayload(
     );
   }
 
-  // Ekstrak komponen paket terpadu
+  // Ekstrak komponen nonce (12 byte awal), authTag (16 byte akhir), dan ciphertext (tengah)
   const nonce = encryptedPackage.subarray(0, NONCE_LENGTH);
   const authTag = encryptedPackage.subarray(encryptedPackage.length - TAG_LENGTH);
   const ciphertext = encryptedPackage.subarray(NONCE_LENGTH, encryptedPackage.length - TAG_LENGTH);
@@ -95,15 +109,74 @@ export function decryptPayload(
   decipher.setAuthTag(authTag);
 
   if (aad !== undefined) {
-    const aadBuffer = Buffer.isBuffer(aad) ? aad : Buffer.from(aad, 'utf-8');
+    const aadBuffer = Buffer.isBuffer(aad) ? aad : Buffer.from(aad.normalize('NFC'), 'utf-8');
     decipher.setAAD(aadBuffer);
   }
 
+  // Jika kunci, nonce, ciphertext, authTag, atau AAD berubah sedikit saja, decipher.final() akan melempar error
   try {
-    const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-    return plaintext;
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
   } catch (error: unknown) {
-    // Fail-closed security principle: tolak seketika jika autentikasi tag gagal
+    throw new Error('InvalidTag: Autentikasi integritas data gagal', { cause: error });
+  }
+}
+
+// Helper tingkat tinggi: menurunkan subkunci via HKDF dan menghasilkan SealedPacket (Base64) untuk database
+export function sealData(
+  plaintext: Buffer | string,
+  purpose: Extract<KeyPurpose, 'proposal-encryption' | 'ktm-encryption'>,
+  aad: string,
+  masterKey?: Buffer
+): SealedPacket {
+  const normAad = normalizeNfcString(aad, 'AAD');
+  const subkey = deriveSubkey(purpose, masterKey);
+  const nonce = randomBytes(NONCE_LENGTH);
+  const cipher = createCipheriv(ALGORITHM, subkey, nonce);
+  cipher.setAAD(Buffer.from(normAad, 'utf-8'));
+
+  const inputBuffer = Buffer.isBuffer(plaintext)
+    ? plaintext
+    : Buffer.from(plaintext.normalize('NFC'), 'utf-8');
+
+  const ciphertext = Buffer.concat([cipher.update(inputBuffer), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+
+  return {
+    ciphertext: ciphertext.toString('base64'),
+    nonce: nonce.toString('base64'),
+    authTag: authTag.toString('base64'),
+    keyVersion: DEFAULT_KEY_VERSION,
+  };
+}
+
+// Helper tingkat tinggi: memvalidasi panjang nonce/tag dari SealedPacket dan mendekripsinya dengan subkunci HKDF
+export function openData(
+  packet: SealedPacket,
+  purpose: Extract<KeyPurpose, 'proposal-encryption' | 'ktm-encryption'>,
+  aad: string,
+  masterKey?: Buffer
+): Buffer {
+  const normAad = normalizeNfcString(aad, 'AAD');
+  const subkey = deriveSubkey(purpose, masterKey);
+  const nonce = Buffer.from(packet.nonce, 'base64');
+  const authTag = Buffer.from(packet.authTag, 'base64');
+  const ciphertext = Buffer.from(packet.ciphertext, 'base64');
+
+  // Validasi ukuran komponen hasil decode Base64 sebelum diproses oleh decipher
+  if (nonce.length !== NONCE_LENGTH) {
+    throw new Error(`InvalidNonceLength: Panjang nonce wajib ${NONCE_LENGTH} byte.`);
+  }
+  if (authTag.length !== TAG_LENGTH) {
+    throw new Error(`InvalidTagLength: Panjang authentication tag wajib ${TAG_LENGTH} byte.`);
+  }
+
+  const decipher = createDecipheriv(ALGORITHM, subkey, nonce);
+  decipher.setAuthTag(authTag);
+  decipher.setAAD(Buffer.from(normAad, 'utf-8'));
+
+  try {
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  } catch (error: unknown) {
     throw new Error('InvalidTag: Autentikasi integritas data gagal', { cause: error });
   }
 }

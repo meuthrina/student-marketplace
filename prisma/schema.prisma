@@ -1,3 +1,4 @@
+// Prisma ORM 7: koneksi DATABASE_URL dikonfigurasi pada prisma.config.ts
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
@@ -7,113 +8,576 @@ datasource db {
   provider = "postgresql"
 }
 
-model Project {
-  id           String   @id @default(cuid())
-  title        String
-  category     String
-  description  String
-  budget       Int
-  deadline     DateTime
-  isCampusOnly Boolean  @default(false)
-  campusName   String?
-  skills       String?
-  status       String   @default("OPEN")
-  bidsCount    Int      @default(0)
-  pemilikId    String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+// ============================================================================
+// ENUMS
+// ============================================================================
 
-  pemilik      User?    @relation(fields: [pemilikId], references: [id], onDelete: Cascade)
-  bids         Bid[]
-
-  @@index([category])
-  @@index([status])
-  @@index([pemilikId])
+enum UserRole {
+  USER
+  ADMIN
 }
 
-model Bid {
-  id           String   @id @default(cuid())
-  projectId    String
-  studentId    String
-  studentName  String
-  studentEmail String
-  campusName   String
-  bidAmount    Int
-  durationDays Int
-  message      String
-  portfolioUrl String?
-  status       String   @default("PENDING")
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-
-  project      Project  @relation(fields: [projectId], references: [id], onDelete: Restrict)
-
-  @@index([projectId])
-  @@index([studentId])
+enum StudentStatus {
+  UNVERIFIED
+  PENDING_VALIDATION
+  VERIFIED
+  REJECTED
 }
+
+enum VerificationMethod {
+  CAMPUS_EMAIL_OTP
+  KTM_MANUAL
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ListingStatus {
+  ACTIVE
+  PAUSED
+  TAKEDOWN
+}
+
+enum PackageTier {
+  BASIC
+  STANDARD
+  PREMIUM
+}
+
+enum ProjectVisibility {
+  PUBLIC
+  CAMPUS_ONLY
+}
+
+enum ProjectStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  EXPIRED_REFUNDED
+  CANCELLED
+  TAKEDOWN
+}
+
+enum ProjectDepositStatus {
+  UNPAID
+  HELD
+  ALLOCATED_TO_ORDER
+  REFUNDED
+}
+
+enum ProposalStatus {
+  SUBMITTED
+  SHORTLISTED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum OrderType {
+  SERVICE
+  PROJECT
+}
+
+enum OrderStatus {
+  PAID_HELD
+  IN_PROGRESS
+  DELIVERED
+  REVISION_REQUESTED
+  COMPLETED_ACC
+  DISPUTED
+  REFUNDED
+  CANCELLED
+}
+
+enum WalletTransactionType {
+  TOPUP_SIMULATION
+  PROJECT_DEPOSIT_HOLD
+  PROJECT_DEPOSIT_REFUND
+  SERVICE_CHECKOUT_HOLD
+  ORDER_RELEASE_ACC
+  ORDER_DISPUTE_REFUND
+  WITHDRAW
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED_RELEASE_PROVIDER
+  RESOLVED_REFUND_CLIENT
+}
+
+enum FileCategory {
+  KTM_DOCUMENT
+  CHAT_ATTACHMENT
+  PROPOSAL_ATTACHMENT
+  ORDER_DELIVERABLE
+}
+
+// ============================================================================
+// 1. AUTENTIKASI & AKUN TERPADU (Better Auth 1.x + RBAC 3 Peran — K-07)
+// ============================================================================
 
 model User {
-  id            String    @id
+  id            String        @id @default(cuid())
   name          String
-  email         String
-  emailVerified Boolean   @default(false)
+  email         String        @unique
+  emailVerified Boolean       @default(false) @map("email_verified")
   image         String?
-  role          String    @default("PENGGUNA")
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  sessions      Session[]
-  accounts      Account[]
-  projects      Project[]
+  role          UserRole      @default(USER)
+  studentStatus StudentStatus @default(UNVERIFIED) @map("student_status")
+  campusDomain  String?       @map("campus_domain")
+  campusName    String?       @map("campus_name")
+  nim           String?
+  isAvailable   Boolean       @default(true) @map("is_available") // Sakelar Aktif / Sibuk (K-03)
+  headline      String?
+  bio           String?
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
 
-  @@unique([email])
-  @@map("user")
+  // Better Auth core relations
+  sessions Session[]
+  accounts Account[]
+
+  // Domain bisnis Studance
+  services              Service[]             @relation("ProviderServices")
+  projects              Project[]             @relation("ClientProjects")
+  proposals             Proposal[]            @relation("StudentProposals")
+  clientOrders          Order[]               @relation("ClientOrders")
+  providerOrders        Order[]               @relation("ProviderOrders")
+  clientThreads         ChatThread[]          @relation("ClientThreads")
+  providerThreads       ChatThread[]          @relation("ProviderThreads")
+  sentMessages          ChatMessage[]         @relation("SentMessages")
+  wallet                Wallet?
+  walletActions         WalletTransaction[]   @relation("ActorWalletTransactions")
+  verifications         StudentVerification[] @relation("UserVerifications")
+  reviewedVerifications StudentVerification[] @relation("AdminReviewedVerifications")
+  openedDisputes        DisputeTicket[]       @relation("OpenedDisputes")
+  mediatedDisputes      DisputeTicket[]       @relation("AdminMediatedDisputes")
+  uploadedFiles         FileAsset[]           @relation("UploadedFiles")
+  clientProofs          CompletionProof[]     @relation("ClientProofs")
+  providerProofs        CompletionProof[]     @relation("ProviderProofs")
+
+  @@index([role])
+  @@index([studentStatus, campusDomain])
+  @@map("users")
 }
 
 model Session {
-  id        String   @id
-  expiresAt DateTime
-  token     String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  ipAddress String?
-  userAgent String?
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
-  @@unique([token])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
-  @@map("session")
+  @@map("sessions")
 }
 
 model Account {
-  id                    String    @id
-  accountId             String
-  providerId            String
-  userId                String
-  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accessToken           String?
-  refreshToken          String?
-  idToken               String?
-  accessTokenExpiresAt  DateTime?
-  refreshTokenExpiresAt DateTime?
+  id                    String    @id @default(cuid())
+  userId                String    @map("user_id")
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at")
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at")
   scope                 String?
-  password              String?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  password              String?   // Argon2id hash (ADR-01)
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@map("account")
+  @@map("accounts")
 }
 
 model Verification {
-  id         String   @id
+  id         String   @id @default(cuid())
   identifier String
   value      String
-  expiresAt  DateTime
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
 
   @@index([identifier])
-  @@map("verification")
+  @@map("verifications")
 }
 
+// ============================================================================
+// 2. VERIFIKASI MAHASISWA HIBRIDA (OTP .ac.id & KTM Terenkripsi — K-08)
+// ============================================================================
+
+model StudentVerification {
+  id                String             @id @default(cuid())
+  userId            String             @map("user_id")
+  method            VerificationMethod
+  status            VerificationStatus @default(PENDING)
+  campusEmail       String?            @map("campus_email")
+  campusDomain      String?            @map("campus_domain")
+  campusName        String?            @map("campus_name")
+  nim               String?
+
+  // Jalur Utama: OTP .ac.id (HMAC-SHA256 — ADR-02)
+  otpMac            String?            @map("otp_mac")
+  otpExpiresAt      DateTime?          @map("otp_expires_at")
+  otpAttempts       Int                @default(0) @map("otp_attempts")
+  otpConsumedAt     DateTime?          @map("otp_consumed_at")
+
+  // Jalur Cadangan: Foto KTM (Terenkripsi AES-256-GCM di DS3 — ADR-03)
+  ktmFileId         String?            @map("ktm_file_id")
+  reviewedByAdminId String?            @map("reviewed_by_admin_id")
+  reviewedAt        DateTime?          @map("reviewed_at")
+  rejectionReason   String?            @map("rejection_reason")
+
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+
+  user            User       @relation("UserVerifications", fields: [userId], references: [id], onDelete: Cascade)
+  ktmFile         FileAsset? @relation("KtmFile", fields: [ktmFileId], references: [id], onDelete: SetNull)
+  reviewedByAdmin User?      @relation("AdminReviewedVerifications", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@map("student_verifications")
+}
+
+// ============================================================================
+// 3. KATALOG JASA & PAKET BERJENJANG (K-01, K-02, K-03)
+// ============================================================================
+
+model Service {
+  id               String        @id @default(cuid())
+  providerId       String        @map("provider_id")
+  title            String
+  slug             String        @unique
+  category         String
+  description      String
+  status           ListingStatus @default(ACTIVE)
+  moderationReason String?       @map("moderation_reason")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  provider    User             @relation("ProviderServices", fields: [providerId], references: [id], onDelete: Cascade)
+  packages    ServicePackage[]
+  chatThreads ChatThread[]
+  orders      Order[]
+
+  @@index([providerId])
+  @@index([category, status])
+  @@map("services")
+}
+
+model ServicePackage {
+  id           String      @id @default(cuid())
+  serviceId    String      @map("service_id")
+  tier         PackageTier
+  name         String
+  description  String
+  priceIdr     Int         @map("price_idr")
+  deliveryDays Int         @map("delivery_days")
+  maxRevisions Int         @default(2) @map("max_revisions")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  orders  Order[]
+
+  @@unique([serviceId, tier])
+  @@index([priceIdr])
+  @@map("service_packages")
+}
+
+// ============================================================================
+// 4. PAPAN PROYEK & SEALED PROPOSAL VAULT (K-04, K-05, ADR-03)
+// ============================================================================
+
+model Project {
+  id                 String               @id @default(cuid())
+  clientId           String               @map("client_id")
+  title              String
+  category           String
+  description        String
+  budgetIdr          Int                  @map("budget_idr")
+  deadlineAt         DateTime             @map("deadline_at")
+  visibility         ProjectVisibility    @default(PUBLIC)
+  targetCampusDomain String?              @map("target_campus_domain")
+  status             ProjectStatus        @default(OPEN)
+  moderationReason   String?              @map("moderation_reason")
+
+  // Proteksi Dana Pra-Order (ditahan sebelum mahasiswa terpilih & dapat refund penuh jika expired)
+  depositAmountIdr   Int                  @map("deposit_amount_idr")
+  depositStatus      ProjectDepositStatus @default(UNPAID) @map("deposit_status")
+
+  createdAt          DateTime             @default(now()) @map("created_at")
+  updatedAt          DateTime             @updatedAt @map("updated_at")
+
+  client             User                @relation("ClientProjects", fields: [clientId], references: [id], onDelete: Cascade)
+  proposals          Proposal[]
+  chatThreads        ChatThread[]
+  orders             Order[]
+  walletTransactions WalletTransaction[]
+
+  @@index([clientId])
+  @@index([status, visibility, targetCampusDomain])
+  @@index([deadlineAt])
+  @@map("projects")
+}
+
+model Proposal {
+  id               String         @id @default(cuid())
+  projectId        String         @map("project_id")
+  studentId        String         @map("student_id")
+  status           ProposalStatus @default(SUBMITTED)
+
+  // Sealed Proposal Vault (AES-256-GCM + AAD: "proposal|proyek:{projectId}|student:{studentId}" — ADR-03)
+  ciphertext       String
+  nonce            String
+  authTag          String         @map("auth_tag")
+  keyVersion       String         @default("v1") @map("key_version")
+
+  attachmentFileId String?        @map("attachment_file_id")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  project        Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  student        User       @relation("StudentProposals", fields: [studentId], references: [id], onDelete: Cascade)
+  attachmentFile FileAsset? @relation("ProposalAttachment", fields: [attachmentFileId], references: [id], onDelete: SetNull)
+  order          Order?
+
+  @@unique([projectId, studentId])
+  @@index([studentId])
+  @@map("proposals")
+}
+
+// ============================================================================
+// 5. PESANAN TERPADU & RUANG KERJA (K-09, K-10)
+// ============================================================================
+
+model Order {
+  id                String      @id @default(cuid())
+  orderType         OrderType   @map("order_type")
+  clientId          String      @map("client_id")
+  providerId        String      @map("provider_id")
+
+  // Wajib terisi sesuai orderType (ditegakkan via CHECK constraint PostgreSQL & validasi Zod/DAL)
+  serviceId         String?     @map("service_id")
+  servicePackageId  String?     @map("service_package_id")
+  projectId         String?     @map("project_id")
+  proposalId        String?     @unique @map("proposal_id")
+
+  amountIdr         Int         @map("amount_idr")
+  status            OrderStatus @default(PAID_HELD)
+  maxRevisions      Int         @default(2) @map("max_revisions")
+  revisionCount     Int         @default(0) @map("revision_count")
+  deliverableNote   String?     @map("deliverable_note")
+  deliverableFileId String?     @map("deliverable_file_id")
+  deliverableSha256 String?     @map("deliverable_sha256")
+  approvedAt        DateTime?   @map("approved_at")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  client             User                @relation("ClientOrders", fields: [clientId], references: [id], onDelete: Restrict)
+  provider           User                @relation("ProviderOrders", fields: [providerId], references: [id], onDelete: Restrict)
+  service            Service?            @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  servicePackage     ServicePackage?     @relation(fields: [servicePackageId], references: [id], onDelete: SetNull)
+  project            Project?            @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  proposal           Proposal?           @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  deliverableFile    FileAsset?          @relation("OrderDeliverable", fields: [deliverableFileId], references: [id], onDelete: SetNull)
+  chatThreads        ChatThread[]
+  walletTransactions WalletTransaction[]
+  completionProof    CompletionProof?
+  disputeTicket      DisputeTicket?
+
+  @@index([clientId, status])
+  @@index([providerId, status])
+  @@index([orderType])
+  @@map("orders")
+}
+
+// ============================================================================
+// 6. INBOX DISKUSI /chat & REQUEST SCOPE (K-02, K-06, ADR-06)
+// ============================================================================
+
+model ChatThread {
+  id               String   @id @default(cuid())
+  clientId         String   @map("client_id")
+  providerId       String   @map("provider_id")
+  serviceId        String?  @map("service_id")
+  projectId        String?  @map("project_id")
+  orderId          String?  @map("order_id")
+  requestScopeText String?  @map("request_scope_text")
+  lastMessageAt    DateTime @default(now()) @map("last_message_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  client   User          @relation("ClientThreads", fields: [clientId], references: [id], onDelete: Cascade)
+  provider User          @relation("ProviderThreads", fields: [providerId], references: [id], onDelete: Cascade)
+  service  Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  project  Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  order    Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  messages ChatMessage[]
+
+  @@index([clientId, lastMessageAt])
+  @@index([providerId, lastMessageAt])
+  @@map("chat_threads")
+}
+
+model ChatMessage {
+  id               String   @id @default(cuid())
+  threadId         String   @map("thread_id")
+  senderId         String   @map("sender_id")
+  body             String
+  attachmentFileId String?  @map("attachment_file_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  thread         ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender         User       @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  attachmentFile FileAsset? @relation("ChatAttachment", fields: [attachmentFileId], references: [id], onDelete: SetNull)
+
+  @@index([threadId, createdAt])
+  @@map("chat_messages")
+}
+
+// ============================================================================
+// 7. DOMPET & BUKU BESAR PROTEKSI DANA (K-09)
+// ============================================================================
+
+model Wallet {
+  id               String   @id @default(cuid())
+  userId           String   @unique @map("user_id")
+  activeBalanceIdr Int      @default(0) @map("active_balance_idr")
+  heldBalanceIdr   Int      @default(0) @map("held_balance_idr")
+  refundBalanceIdr Int      @default(0) @map("refund_balance_idr")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions WalletTransaction[]
+
+  @@map("wallets")
+}
+
+model WalletTransaction {
+  id               String                @id @default(cuid())
+  walletId         String                @map("wallet_id")
+  type             WalletTransactionType
+  amountIdr        Int                   @map("amount_idr")
+  balanceBeforeIdr Int                   @map("balance_before_idr")
+  balanceAfterIdr  Int                   @map("balance_after_idr")
+  orderId          String?               @map("order_id")
+  projectId        String?               @map("project_id")
+  actorUserId      String                @map("actor_user_id")
+  note             String?
+  createdAt        DateTime              @default(now()) @map("created_at")
+
+  wallet    Wallet   @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  order     Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  actorUser User     @relation("ActorWalletTransactions", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([walletId, createdAt])
+  @@index([orderId])
+  @@index([projectId])
+  @@map("wallet_transactions")
+}
+
+// ============================================================================
+// 8. BUKTI PORTOFOLIO ED25519 & DAFTAR CABUT KUNCI (K-11, ADR-04)
+// ============================================================================
+
+model SigningKeyRecord {
+  keyId         String    @id @map("key_id")
+  publicKeyPem  String    @map("public_key_pem")
+  isActive      Boolean   @default(false) @map("is_active")
+  isRevoked     Boolean   @default(false) @map("is_revoked")
+  revokedAt     DateTime? @map("revoked_at")
+  revokedReason String?   @map("revoked_reason")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  proofs CompletionProof[]
+
+  @@index([isActive, isRevoked])
+  @@map("signing_key_records")
+}
+
+model CompletionProof {
+  id                String   @id @default(cuid())
+  orderId           String   @unique @map("order_id")
+  clientId          String   @map("client_id")
+  providerId        String   @map("provider_id")
+  keyId             String   @map("key_id")
+  canonicalPayload  String   @map("canonical_payload")
+  deliverableSha256 String   @map("deliverable_sha256")
+  signature         String   // Ed25519 signature (base64)
+  signedAt          DateTime @default(now()) @map("signed_at")
+
+  order      Order            @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  client     User             @relation("ClientProofs", fields: [clientId], references: [id], onDelete: Restrict)
+  provider   User             @relation("ProviderProofs", fields: [providerId], references: [id], onDelete: Restrict)
+  signingKey SigningKeyRecord @relation(fields: [keyId], references: [keyId], onDelete: Restrict)
+
+  @@index([providerId, signedAt])
+  @@map("completion_proofs")
+}
+
+// ============================================================================
+// 9. MEDIASI SENGKETA & METADATA BERKAS PRIVAT DS3 (K-12, DS3)
+// ============================================================================
+
+model DisputeTicket {
+  id              String        @id @default(cuid())
+  orderId         String        @unique @map("order_id")
+  openedById      String        @map("opened_by_id")
+  reason          String
+  status          DisputeStatus @default(OPEN)
+  mediatorAdminId String?       @map("mediator_admin_id")
+  resolutionNote  String?       @map("resolution_note")
+  resolvedAt      DateTime?     @map("resolved_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  order         Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  openedBy      User  @relation("OpenedDisputes", fields: [openedById], references: [id], onDelete: Restrict)
+  mediatorAdmin User? @relation("AdminMediatedDisputes", fields: [mediatorAdminId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@map("dispute_tickets")
+}
+
+model FileAsset {
+  id           String       @id @default(cuid())
+  ownerId      String       @map("owner_id")
+  category     FileCategory
+  storagePath  String       @unique @map("storage_path")
+  originalName String       @map("original_name")
+  mimeType     String       @map("mime_type")
+  sizeBytes    Int          @map("size_bytes")
+  sha256       String
+
+  // Khusus foto KTM yang dienkripsi at-rest AES-256-GCM (ADR-03)
+  isEncrypted  Boolean      @default(false) @map("is_encrypted")
+  nonce        String?
+  authTag      String?      @map("auth_tag")
+  keyVersion   String?      @map("key_version")
+
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  owner               User                  @relation("UploadedFiles", fields: [ownerId], references: [id], onDelete: Cascade)
+  proposalAttachments Proposal[]            @relation("ProposalAttachment")
+  chatAttachments     ChatMessage[]         @relation("ChatAttachment")
+  ktmVerifications    StudentVerification[] @relation("KtmFile")
+  orderDeliverables   Order[]               @relation("OrderDeliverable")
+
+  @@index([ownerId, category])
+  @@map("file_assets")
+}
