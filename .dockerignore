@@ -31,5 +31,6 @@ coverage
 # Security audit logs & scratchpad (keep local / VM)
 security/*.txt
 security/*.json
+security/secrets/
 *.tsbuildinfo
 

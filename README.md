@@ -92,7 +92,7 @@ npm run db:test
 
 # 6. Jalankan verifikasi lengkap
 npx tsc --noEmit          # Target: 0 error
-npm run test:run          # Hasil terakhir: 14/14 file test lulus, 85/85 tes Vitest
+npm run test:run          # Hasil terakhir: 14/14 file test lulus, 86/86 tes Vitest
 npm run test:e2e          # Hasil terakhir: 12/12 tes Playwright E2E (dari studance_test bersih)
 npm run test:crypto       # Uji regresi kriptografi T1–T2 (lib/crypto/tests/)
 npm run build             # Build produksi Next.js 16.5.1 Turbopack
@@ -100,8 +100,34 @@ npm run build             # Build produksi Next.js 16.5.1 Turbopack
 
 ---
 
+## Arsitektur Produksi Tersegmentasi & Dokumen Keamanan (`sec-0.3`)
+
+Pada mode produksi/KKS (`compose.yaml`), trafik masuk hanya melalui **reverse proxy Caddy 2** (`Caddyfile`, TLS 1.2/1.3 + HSTS + log JSON UTC `stdout`) pada jaringan `frontend`, sementara layanan `app` (UID `1001`, `read_only: true`, Docker `/run/secrets/*`) dan `db` (`postgres:17-alpine` di jaringan `backend` `internal: true`) tidak menerbitkan port ke host:
+
+```bash
+# Mode pengembangan lokal (DB terikat ke 127.0.0.1:5433, tanpa Caddy proxy)
+docker compose -f compose.yaml -f compose.dev.yaml up -d
+
+# Mode produksi tersegmentasi + stack pemantauan (Alloy + Loki + Grafana di 127.0.0.1:3001)
+docker compose -f compose.yaml -f compose.monitoring.yaml up -d
+
+# Simulasi aturan deteksi keamanan DET-01..04 terhadap https://studance.test (di Ubuntu WSL)
+bash security/detection/simulate-alerts.sh
+```
+
+**Dokumen Keamanan Utama (`security/`):**
+- [security/firewall-rules.md](security/firewall-rules.md) — Segmentasi jaringan, allow-list port, bukti `scan-before.txt`/`scan-after.txt`/`tls-check.txt`
+- [security/data-classification.md](security/data-classification.md) — Klasifikasi data pribadi UU PDP Pasal 4 & 16 ayat (2)
+- [security/secrets.md](security/secrets.md) — Inventaris & rotasi secrets, uji `studance_runtime`, serta hasil scan `gitleaks.json`
+- [security/backup-restore.md](security/backup-restore.md) — Strategi 3-2-1-1-0 terenkripsi `age` & hasil *restore test* nyata (`scripts/backup-studance.sh`)
+- [security/risk-register.md](security/risk-register.md) — Register risiko NIST SP 800-30 & evaluasi sebelum–sesudah Tugas 3 KKS
+- [security/ir-plan.md](security/ir-plan.md) & [security/bcp.md](security/bcp.md) — Tata kelola Incident Response (RFC 3227, UU PDP 3×24 jam) & BCP (MTD/RTO/RPO)
+- [security/tabletop-report.md](security/tabletop-report.md) — Laporan simulasi hibrida 5 *inject* + *After Action Report* (beserta playbook `security/playbooks/PB-01..04.md`)
+
+---
+
 ## Riwayat Tag Milestone
 
 - `v0.1` / `crypto-v0.1` / `sec-0.1` — Tugas 1 (UI & Mock Data, Hashing Dasar, Threat Modeling STRIDE)
 - `v0.2` / `crypto-v0.2` / `sec-0.2` — Tugas 2 (CRUD PostgreSQL, AES-256-GCM & HKDF Proposal Vault, Matriks RBAC/ABAC)
-- **Target `v0.3` / `sec-0.3` (Arsitektur v2 Aktif)** — Penyatuan penuh ke `init_studance_v2`, Better Auth + Argon2id, Buku Besar Proteksi Dana, Ed25519 + siklus hidup kunci (`crypto-v0.3`), REST API `/api/v1/**` RFC 9457, validasi env + CSRF Same-Origin + email sandbox fallback, Dependabot, **`85` tes Vitest**, dan **`12` tes Playwright E2E**.
+- **Target `v0.3` / `sec-0.3` (Arsitektur v2 Aktif)** — Penyatuan penuh ke `init_studance_v2`, Better Auth + Argon2id, Buku Besar Proteksi Dana, Ed25519 + siklus hidup kunci (`crypto-v0.3`), REST API `/api/v1/**` RFC 9457, validasi env + CSRF Same-Origin + email sandbox fallback, Dependabot, segmentasi Caddy 2 + Docker secrets + backup `age` + Alloy/Loki/Grafana (`DET-01..04`, `PB-01..04`, IR/BCP/Tabletop), **`86` tes Vitest**, dan **`12` tes Playwright E2E**.

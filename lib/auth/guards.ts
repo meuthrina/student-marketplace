@@ -12,6 +12,7 @@ import 'server-only';
 import { headers } from 'next/headers';
 import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { logSecurityEvent } from '@/security/runtime/audit-logger';
 import type { StudentStatus, UserRole } from '@/generated/prisma/client';
 
 // Custom error yang membawa status HTTP 401 (belum login) atau 403 (tidak punya izin)
@@ -52,6 +53,12 @@ export async function requireSession(
 
   // Tolak dengan 401 jika tidak ditemukan sesi aktif pada request
   if (!session?.user?.id || !session?.session?.id) {
+    // Catat penolakan akses anonim ke log keamanan terstruktur tanpa token/cookie
+    logSecurityEvent('authz.denied', {
+      ip: hdrs.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
+      result: 'denied',
+      reason: 'UNAUTHENTICATED',
+    });
     throw new AuthGuardError(401, 'Autentikasi diperlukan untuk mengakses fitur ini.');
   }
 
@@ -98,6 +105,15 @@ export async function requireRole(
 ): Promise<VerifiedSessionContext> {
   const session = await requireSession(requestHeaders);
   if (session.role !== role) {
+    // Catat percobaan akses lintas peran (403) untuk deteksi DET-02
+    logSecurityEvent(
+      'authz.denied',
+      {
+        result: 'denied',
+        reason: `ROLE_REQUIRED_${role}`,
+      },
+      { actorId: session.userId }
+    );
     throw new AuthGuardError(403, `Akses ditolak: membutuhkan peran ${role}.`);
   }
   return session;
@@ -112,6 +128,15 @@ export async function requireVerifiedStudent(
 ): Promise<VerifiedSessionContext> {
   const session = await requireSession(requestHeaders);
   if (session.studentStatus !== 'VERIFIED') {
+    // Catat percobaan akses fitur khusus mahasiswa oleh akun belum terverifikasi
+    logSecurityEvent(
+      'authz.denied',
+      {
+        result: 'denied',
+        reason: 'VERIFIED_STUDENT_REQUIRED',
+      },
+      { actorId: session.userId }
+    );
     throw new AuthGuardError(
       403,
       'Akses ditolak: fitur ini khusus bagi Mahasiswa Aktif Terverifikasi (.ac.id / KTM).'

@@ -1,0 +1,52 @@
+# File security/detection/det-04-otp-and-wallet-anomaly.yml mendokumentasikan aturan deteksi
+# DET-04 bergaya Sigma yang memisahkan secara eksplisit dua sub-rule:
+# DET-04a (`otp.verification_failed`) dan DET-04b (`wallet.withdraw_requested`)
+# agar event berbeda tidak saling menjumlah dan memicu false positive.
+# Acuan: docs/arsitektur.md, security/risk-register.md (R-05, R-06, R-12), dan security/runtime/audit-logger.ts
+
+title: "DET-04: Deteksi Anomali Verifikasi OTP .ac.id (DET-04a) & Penarikan Dompet (DET-04b)"
+id: det-04-otp-and-wallet-anomaly
+status: active
+description: >
+  Memantau dua jenis anomali spesifik domain Studance secara terpisah per `actorHash`:
+  (1) DET-04a: kegagalan verifikasi OTP kampus (`otp.verification_failed`) > 5 dalam 5 menit;
+  (2) DET-04b: permintaan penarikan saldo (`wallet.withdraw_requested`) > 3 dalam 5 menit.
+  Kedua sub-rule dipisah pada kueri LogQL dan alert rule Grafana agar tidak saling menjumlah.
+references:
+  - security/risk-register.md (R-03, R-05, R-12)
+  - security/playbooks/PB-04.md
+author: Studance Security Team
+date: 2026-12-25
+tags:
+  - attack.credential_access
+  - attack.impact
+  - attack.t1110
+  - attack.t1657
+  - studance.r05
+  - studance.r06
+logsource:
+  product: studance
+  service: app
+  definition: "Stdout JSON terstruktur dari lib/dal/verifikasi.ts & lib/dal/dompet.ts"
+detection:
+  # Sub-rule DET-04a: tebakan berulang kode OTP .ac.id
+  selection_otp:
+    service: app
+    event: otp.verification_failed
+  # Sub-rule DET-04b: pengajuan withdraw beruntun dalam jendela singkat
+  selection_wallet:
+    service: app
+    event: wallet.withdraw_requested
+  condition_det04a: "selection_otp | count() by actorHash > 5 in 5m"
+  condition_det04b: "selection_wallet | count() by actorHash > 3 in 5m"
+  logql_det04a: 'sum by (actorHash) (count_over_time({job="studance", service="app"} | json | event="otp.verification_failed" [5m])) > 5'
+  logql_det04b: 'sum by (actorHash) (count_over_time({job="studance", service="app"} | json | event="wallet.withdraw_requested" [5m])) > 3'
+  threshold:
+    det04a_gt: 5
+    det04b_gt: 3
+    window: 5m
+    for: 1m
+falsepositives:
+  - Mahasiswa salah menyalin kode OTP dari email kampus beberapa kali berturut-turut.
+  - Mahasiswa menarik saldo dari beberapa transaksi selesai secara berurutan (untuk DET-04b).
+level: high

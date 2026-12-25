@@ -12,10 +12,14 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { nextCookies } from 'better-auth/next-js';
 import { db } from '@/lib/db';
+import { readSecretEnv } from '@/lib/env';
 import { hashPassword, verifyPassword } from '@/lib/auth/password';
-import { appendAuditLog, maskEmail } from '@/security/runtime/audit-logger';
+import { logSecurityEvent, maskEmail } from '@/security/runtime/audit-logger';
 
 export const auth = betterAuth({
+  // Baca secret sesi dari BETTER_AUTH_SECRET_FILE, /run/secrets/better_auth_secret, atau process.env
+  secret: readSecretEnv('BETTER_AUTH_SECRET', ['AUTH_SECRET']),
+
   // Hubungkan Better Auth ke database PostgreSQL menggunakan instance Prisma dari lib/db.ts
   database: prismaAdapter(db, {
     provider: 'postgresql',
@@ -83,42 +87,40 @@ export const auth = betterAuth({
       // Hanya pantau endpoint login dan registrasi email
       if (ctx.path !== '/sign-in/email' && ctx.path !== '/sign-up/email') return;
 
-      // Ambil email dari body request dan samarkan sebelum dicatat ke log (privasi PII)
+      // Ambil email tersamar dan IP klien (tanpa pernah mencatat password/token)
       const rawEmail =
         typeof (ctx.body as { email?: unknown } | undefined)?.email === 'string'
           ? (ctx.body as { email: string }).email
           : '';
       const safeEmail = rawEmail ? maskEmail(rawEmail) : 'unknown';
+      const clientIp =
+        ctx.headers?.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null;
 
-      try {
-        // Jika respons berupa APIError pada rute sign-in, catat sebagai percobaan login gagal
-        if (ctx.context.returned instanceof APIError) {
-          if (ctx.path === '/sign-in/email') {
-            appendAuditLog('auth.login_failed', {
-              email: safeEmail,
-              route: ctx.path,
-            });
-          }
-        } else if (ctx.path === '/sign-in/email') {
-          appendAuditLog('auth.login_success', {
+      // Jika respons berupa APIError pada rute sign-in, catat sebagai percobaan login gagal
+      if (ctx.context.returned instanceof APIError) {
+        if (ctx.path === '/sign-in/email') {
+          logSecurityEvent('auth.login_failed', {
             email: safeEmail,
+            ip: clientIp,
             route: ctx.path,
-          });
-        } else if (ctx.path === '/sign-up/email') {
-          appendAuditLog('auth.register', {
-            email: safeEmail,
-            route: ctx.path,
+            result: 'denied',
+            reason: 'INVALID_CREDENTIALS',
           });
         }
-      } catch {
-        // Jangan menggagalkan respons autentikasi bila master key audit log belum disetel di dev
-        console.warn(
-          JSON.stringify({
-            timestamp: new Date().toISOString(),
-            event: ctx.path === '/sign-in/email' ? 'auth.audit_fallback' : 'auth.register_fallback',
-            email: safeEmail,
-          })
-        );
+      } else if (ctx.path === '/sign-in/email') {
+        logSecurityEvent('auth.login_success', {
+          email: safeEmail,
+          ip: clientIp,
+          route: ctx.path,
+          result: 'ok',
+        });
+      } else if (ctx.path === '/sign-up/email') {
+        logSecurityEvent('auth.register', {
+          email: safeEmail,
+          ip: clientIp,
+          route: ctx.path,
+          result: 'ok',
+        });
       }
     }),
   },

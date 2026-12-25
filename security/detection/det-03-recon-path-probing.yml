@@ -1,0 +1,46 @@
+# File security/detection/det-03-recon-path-probing.yml mendokumentasikan aturan deteksi
+# DET-03 bergaya Sigma untuk mendeteksi pemindaian path sensitif dan burst HTTP 403/404
+# pada aliran log akses JSON reverse proxy Caddy (`service="proxy"`).
+# Acuan: docs/arsitektur.md, Caddyfile, dan security/risk-register.md (R-01)
+
+title: "DET-03: Deteksi Reconnaissance & Path Probing pada Reverse Proxy Caddy"
+id: det-03-recon-path-probing
+status: active
+description: >
+  Mendeteksi aktivitas pemindaian otomatis (scanner/bot) pada log JSON Caddy
+  (`service="proxy"`) yang menghasilkan status 403 atau 404 pada path sensitif
+  (`/.env`, `/wp-admin`, `/phpmyadmin`, `/etc/passwd`, `/config.php`) atau burst 404
+  melebihi 20 permintaan per `remote_ip` dalam 5 menit.
+references:
+  - security/risk-register.md (R-01)
+  - security/playbooks/PB-03.md
+author: Studance Security Team
+date: 2026-12-25
+tags:
+  - attack.reconnaissance
+  - attack.discovery
+  - attack.t1046
+  - studance.r01
+logsource:
+  product: studance
+  service: proxy
+  definition: "Stdout JSON akses Caddy 2 dari Caddyfile"
+detection:
+  # Saring hanya log akses Caddy yang berstatus 403/404 (termasuk probing path sensitif)
+  selection:
+    service: proxy
+    status:
+      - 403
+      - 404
+  sensitive_paths_regex: "(\\.env|wp-admin|phpmyadmin|etc/passwd|config\\.php)"
+  condition: "selection | count() by request_remote_ip > 20 in 5m"
+  logql: 'sum by (request_remote_ip) (count_over_time({job="studance", service="proxy"} | json | status=~"403|404" [5m])) > 20'
+  threshold:
+    operator: gt
+    value: 20
+    window: 5m
+    for: 1m
+falsepositives:
+  - Crawler mesin pencari atau tautan rusak (broken link) beruntun pada halaman publik.
+  - Peramban yang meminta favicon/aset statis hilang berulang kali.
+level: medium

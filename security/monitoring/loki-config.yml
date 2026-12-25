@@ -1,0 +1,51 @@
+# File security/monitoring/loki-config.yml mengonfigurasi Grafana Loki single-node
+# ringan untuk penyimpanan log keamanan terpusat Studance dengan retensi lokal 14 hari.
+# Acuan: docs/arsitektur.md dan security/risk-register.md (R-08)
+
+# Nonaktifkan multi-tenancy auth karena Loki terisolasi penuh pada jaringan internal
+auth_enabled: false
+
+# Pengaturan port HTTP API Loki internal (tanpa publikasi port ke host)
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+  log_level: warn
+
+# Penyimpanan metadata, chunks, dan WAL pada filesystem lokal container volume
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+# Skema penyimpanan TSDB v13 yang ringan dan modern untuk Loki 3.x
+schema_config:
+  configs:
+    - from: 2026-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+# Batas laju dan retensi data log selama 14 hari (336 jam)
+limits_config:
+  retention_period: 336h
+  reject_old_samples: true
+  reject_old_samples_max_age: 168h
+  allow_structured_metadata: true
+
+# Aktifkan compactor agar penghapusan retensi 14 hari berjalan otomatis
+compactor:
+  working_directory: /loki/compactor
+  compaction_interval: 10m
+  retention_enabled: true
+  retention_delete_delay: 2h
+  delete_request_store: filesystem

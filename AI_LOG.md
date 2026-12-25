@@ -1144,3 +1144,20 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - `npx playwright test` → `12/12` tes lulus (dari reset + seed `studance_test`).
   - `npx @redocly/cli lint docs/api/openapi.yaml` → valid (`exit code 0`) & rebuild `docs/api/index.html` sukses.
   - `npm audit --omit=dev --audit-level=high` → `4 high` transitif `prisma` (didokumentasikan di `docs/bukti/audit-v0.3.txt` tanpa `--force`); `npm audit signatures` → `614` paket terverifikasi (`exit code 0`).
+
+## 2026-12-25 18:00–20:55 WIB — Tugas 3 Keamanan Komputasi & Siber (Langkah S-1 s.d. S-6, Milestone `sec-0.3`)
+- **Alat / Model:** Gemini (Antigravity IDE)
+- **Tujuan & Ringkasan Prompt:** Menyelesaikan seluruh rangkaian Tugas 3 KKS: segmentasi jaringan dengan reverse proxy Caddy 2 (TLS 1.3 + HSTS + log JSON), pemisahan `compose.dev.yaml`, jembatan Docker `/run/secrets/*`, klasifikasi data UU PDP, role PostgreSQL *least privilege*, pemindaian `gitleaks git`, backup/restore terenkripsi `age`, stack logging Alloy + Loki + Grafana (`DET-01..04` + simulasi TP/FP), tata kelola IR/BCP/4 playbook/tabletop + AAR, serta pembaruan evaluasi sebelum–sesudah pada `security/risk-register.md`.
+- **Bagian Kode / Berkas yang Terdampak:**
+  - **S-1:** `Caddyfile`, `compose.yaml`, `compose.dev.yaml`, `Dockerfile`, `.gitignore`, `.dockerignore`, `lib/{env.ts,db.ts,auth/index.ts}`, `tests/security/env-and-origin.test.ts`, `security/{scan-before.txt,scan-after.txt,tls-check.txt,firewall-rules.md}`.
+  - **S-2:** `security/{data-classification.md,secrets.md,gitleaks.json,backup-restore.md,config/postgres-least-privilege.sql}`, `scripts/backup-studance.sh`, `.gitignore`.
+  - **S-3:** `security/runtime/audit-logger.ts`, `lib/auth/{index,guards}.ts`, `lib/api/origin.ts`, `lib/dal/{verifikasi,dompet}.ts`, `security/monitoring/{config.alloy,loki-config.yml,provisioning/**}`, `compose.monitoring.yaml`.
+  - **S-4:** `security/detection/{det-01..04*.yml,simulate-alerts.sh,alert-evidence.txt,alert-analysis.md}`, `security/monitoring/provisioning/alerting/studance-rules.yml`, `security/monitoring/config.alloy`.
+  - **S-5:** `security/{ir-plan.md,bcp.md,tabletop-report.md}`, `security/playbooks/PB-01..04*.md`.
+  - **S-6:** `security/risk-register.md`, `README.md`, `AI_LOG.md`, `.agents/context/timeline.md`.
+- **Korelasi Mata Kuliah:** Keamanan Siber (`052353` — segmentasi jaringan & TLS 1.3, UU PDP, *least privilege* DB & container, `gitleaks`, backup `age`, Alloy/Loki/Grafana, deteksi Sigma/LogQL, IR/BCP/Playbook/Tabletop NIST SP 800-61r3/34/84), PAW (`052355` — jembatan `lib/env.ts` & `lib/db.ts` Docker secrets, instrumentasi Route Handler/DAL), Kriptografi (`052357` — enkripsi backup `age`, rotasi/pencabutan kunci `Ed25519` pada `PB-02`).
+- **Verifikasi yang Dilakukan (Node `v24.24.0` & Ubuntu WSL):**
+  - Uji S-1: `proxy -> db:5432` terisolasi (`nc: bad address`), port `3000`/`5432` refused, TLS 1.3 OK (`Verify return code: 0`), TLS 1.1 ditolak, HSTS & redirect `308` aktif.
+  - Uji S-2: `gitleaks git` (51 commit: `0` secret asli, `2` *false positive* nama env), `studance_runtime` ditolak `CREATE`/`DROP TABLE`, restore `age` `292 ms` dengan hash `storage/` & jumlah baris cocok.
+  - Uji S-4: Grafana memuat `5` alert rule (`0` error); Loki LogQL mencatat `DET-02=5`, `DET-03=30`, `DET-01=5` (tertahan *rate limiter* Better Auth `429`), `DET-04a`/`04b` terpisah.
+  - Verifikasi akhir S-6: `npx tsc --noEmit` (`0` error), `npm run test:run` (`14/14` file, `86/86` tes lulus), dan `git ls-files` untuk berkas sensitif bersih.

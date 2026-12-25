@@ -16,6 +16,7 @@ import {
   type WithdrawInput,
 } from '@/lib/validations/dompet';
 import { withdrawActiveBalance } from '@/lib/ledger';
+import { logSecurityEvent } from '@/security/runtime/audit-logger';
 
 // Mengambil rincian saldo dompet dan daftar riwayat mutasi transaksi milik pengguna aktif
 export async function getWalletSummary(
@@ -75,10 +76,23 @@ export async function requestWithdraw(
   const input = withdrawSchema.parse(rawInput);
 
   // Teruskan ke ledger untuk memotong activeBalanceIdr secara atomik (userId dikunci dari sesi)
-  return withdrawActiveBalance({
+  const result = await withdrawActiveBalance({
     userId: session.userId,
     amountIdr: input.amountIdr,
     destinationNote: input.destinationNote,
     actorUserId: session.userId,
   });
+
+  // Catat event permintaan penarikan saldo tanpa menyertakan detail rekening mentah
+  logSecurityEvent(
+    'wallet.withdraw_requested',
+    {
+      amountIdr: input.amountIdr,
+      route: '/api/v1/dompet/withdraw',
+      result: 'ok',
+    },
+    { actorId: session.userId }
+  );
+
+  return result;
 }

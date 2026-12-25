@@ -1,0 +1,22 @@
+# File Caddyfile mengonfigurasi reverse proxy Caddy 2 sebagai gerbang tunggal
+# HTTPS/TLS 1.2/1.3 dengan header HSTS dan pencatatan akses JSON terstruktur
+# untuk arsitektur jaringan tersegmentasi Studance (Langkah S-1 KKS).
+# Acuan: docs/arsitektur.md, security/risk-register.md (R-01, R-07, R-08), dan security/hardening-notes.md
+
+# Blok situs kanonikal lokal dengan terminasi TLS internal otomatis dan redirect HTTP ke HTTPS
+studance.test {
+	# Terbitkan sertifikat lokal internal (TLS 1.2/1.3 otomatis) tanpa membuka port backend ke host
+	tls internal
+
+	# Pasang header HSTS eksplisit agar peramban memaksa koneksi HTTPS selama 1 tahun
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+	# Aktifkan log akses terstruktur JSON UTC ke stdout untuk keperluan audit & deteksi insiden
+	log {
+		output stdout
+		format json
+	}
+
+	# Teruskan seluruh trafik terverifikasi ke layanan aplikasi Next.js di jaringan frontend internal
+	reverse_proxy app:3000
+}

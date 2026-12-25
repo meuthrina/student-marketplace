@@ -12,7 +12,8 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-RUN npm run build
+# Nilai placeholder hanya dipakai saat build-time Next.js (tidak terbawa ke stage runner produksi)
+RUN DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" npm run build
 
 # Stage 3: Production runner (Non-root least privilege)
 FROM node:24-alpine AS runner

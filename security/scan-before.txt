@@ -1,0 +1,39 @@
+=== Baseline Pemindaian Jaringan Sebelum Segmentasi (S-1) ===
+Timestamp (UTC): 2026-12-25T11:02:41Z
+Host WSL: IMANDWTYII (172.21.250.180)
+Catatan: nmap tidak terpasang di Ubuntu WSL (sudo non-interaktif tidak tersedia); baseline direkam dengan docker ps, ss -tlpn, dan nc -zv (TCP connect probe).
+
+=== docker ps (BEFORE) ===
+NAMES                       IMAGE                     STATUS        PORTS
+student-marketplace-db-1    postgres:17-alpine        Up 1 second   0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp
+student-marketplace-app-1   student-marketplace-app   Up 1 second   0.0.0.0:3000->3000/tcp, [::]:3000->3000/tcp
+
+=== ss -tlpn (BEFORE) ===
+State  Recv-Q Send-Q  Local Address:Port  Peer Address:PortProcess
+LISTEN 0      4096          0.0.0.0:3000       0.0.0.0:*          
+LISTEN 0      4096        127.0.0.1:35067      0.0.0.0:*          
+LISTEN 0      4096    127.0.0.53%lo:53         0.0.0.0:*          
+LISTEN 0      1000   10.255.255.254:53         0.0.0.0:*          
+LISTEN 0      4096          0.0.0.0:22         0.0.0.0:*          
+LISTEN 0      4096          0.0.0.0:5432       0.0.0.0:*          
+LISTEN 0      4096       127.0.0.54:53         0.0.0.0:*          
+LISTEN 0      4096             [::]:3000          [::]:*          
+LISTEN 0      4096             [::]:22            [::]:*          
+LISTEN 0      4096                *:5433             *:*          
+LISTEN 0      4096             [::]:5432          [::]:*          
+
+=== nc -zv -w 2 127.0.0.1 (BEFORE) ===
+Connection to 127.0.0.1 22 port [tcp/ssh] succeeded!
+nc: connect to 127.0.0.1 port 80 (tcp) failed: Connection refused
+nc: connect to 127.0.0.1 port 443 (tcp) failed: Connection refused
+Connection to 127.0.0.1 3000 port [tcp/*] succeeded!
+Connection to 127.0.0.1 5432 port [tcp/postgresql] succeeded!
+Connection to 127.0.0.1 5433 port [tcp/*] succeeded!
+
+=== nc -zv -w 2 172.21.250.180 (BEFORE) ===
+Connection to 172.21.250.180 22 port [tcp/ssh] succeeded!
+nc: connect to 172.21.250.180 port 80 (tcp) failed: Connection refused
+nc: connect to 172.21.250.180 port 443 (tcp) failed: Connection refused
+Connection to 172.21.250.180 3000 port [tcp/*] succeeded!
+Connection to 172.21.250.180 5432 port [tcp/postgresql] succeeded!
+Connection to 172.21.250.180 5433 port [tcp/*] succeeded!

@@ -6,6 +6,7 @@
  */
 
 import { problem } from "@/lib/api/problem";
+import { logSecurityEvent } from "@/security/runtime/audit-logger";
 
 // Header nilai Bearer token yang menandakan permintaan non-cookie (lewati cek CSRF cookie)
 function hasBearerAuthorization(req: Request): boolean {
@@ -31,7 +32,16 @@ export function validateSameOrigin(req: Request): Response | null {
 
   // 2. Tolak langsung bila browser menandai permintaan sebagai lintas situs (cross-site)
   const secFetchSite = req.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  const routePath = new URL(req.url).pathname;
+  const clientIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
   if (secFetchSite === "cross-site") {
+    // Catat penolakan CSRF cross-site ke stdout & audit log tanpa cookie/body
+    logSecurityEvent("csrf.rejected", {
+      ip: clientIp,
+      route: routePath,
+      result: "denied",
+      reason: "CROSS_SITE_FETCH",
+    });
     return problem(403, "Asal permintaan tidak diizinkan", {
       detail: "Permintaan lintas situs (cross-site) ditolak.",
     });
@@ -49,6 +59,12 @@ export function validateSameOrigin(req: Request): Response | null {
   try {
     originHost = new URL(origin).host.toLowerCase();
   } catch {
+    logSecurityEvent("csrf.rejected", {
+      ip: clientIp,
+      route: routePath,
+      result: "denied",
+      reason: "INVALID_ORIGIN_HEADER",
+    });
     return problem(403, "Asal permintaan tidak diizinkan", {
       detail: "Header Origin tidak valid.",
     });
@@ -56,6 +72,12 @@ export function validateSameOrigin(req: Request): Response | null {
 
   const expectedHost = getExpectedHost(req);
   if (!expectedHost || originHost !== expectedHost) {
+    logSecurityEvent("csrf.rejected", {
+      ip: clientIp,
+      route: routePath,
+      result: "denied",
+      reason: "ORIGIN_HOST_MISMATCH",
+    });
     return problem(403, "Asal permintaan tidak diizinkan", {
       detail: "Asal permintaan (Origin) tidak cocok dengan host server.",
     });

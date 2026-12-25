@@ -21,7 +21,7 @@ import {
 import { generateOtp, verifyOtp } from '@/lib/crypto/otp';
 import { buildKtmAad, sealData } from '@/lib/crypto/symmetric';
 import { validateUploadedFile } from '@/security/runtime/file-validator';
-import { appendAuditLog, maskEmail } from '@/security/runtime/audit-logger';
+import { logSecurityEvent, maskEmail } from '@/security/runtime/audit-logger';
 import { writePrivateFile } from './storage';
 import { DalError } from './errors';
 import { sendCampusOtpEmail } from '@/lib/eksternal/email';
@@ -35,17 +35,13 @@ function extractCampusDomain(campusEmail: string): string {
   return parts[1] ?? '';
 }
 
-// Mencatat aktivitas OTP & unggah KTM ke log audit berantai dengan email yang disamarkan
+// Mencatat aktivitas OTP & unggah KTM ke log audit berantai + stdout dengan email yang disamarkan
 function safeVerifAudit(
-  event: 'otp.requested' | 'otp.verified' | 'otp.failed' | 'ktm.uploaded',
+  event: 'otp.requested' | 'otp.verified' | 'otp.verification_failed' | 'ktm.uploaded',
   metadata: Record<string, string | number | boolean | null>,
   actorId: string
 ) {
-  try {
-    appendAuditLog(event, metadata, { actorId });
-  } catch {
-    // Abaikan kegagalan audit log jika master key belum disetel di dev.
-  }
+  logSecurityEvent(event, metadata, { actorId });
 }
 
 // Membuat kode OTP 6-digit baru untuk email kampus pengguna dan menyimpan MAC-nya di database
@@ -134,8 +130,8 @@ export async function verifyCampusOtp(
 
   if (!record || !record.otpMac || !record.otpExpiresAt) {
     safeVerifAudit(
-      'otp.failed',
-      { reason: 'NO_ACTIVE_OTP', campusEmail: maskEmail(input.campusEmail) },
+      'otp.verification_failed',
+      { reason: 'NO_ACTIVE_OTP', campusEmail: maskEmail(input.campusEmail), result: 'denied' },
       session.userId
     );
     throw new DalError(422, 'OTP_NOT_FOUND', 'Permintaan OTP aktif tidak ditemukan.');
@@ -143,6 +139,11 @@ export async function verifyCampusOtp(
 
   // Tolak jika sudah gagal memasukkan OTP sebanyak 5 kali
   if (record.otpAttempts >= MAX_OTP_ATTEMPTS) {
+    safeVerifAudit(
+      'otp.verification_failed',
+      { reason: 'MAX_ATTEMPTS_EXCEEDED', campusEmail: maskEmail(input.campusEmail), result: 'denied' },
+      session.userId
+    );
     throw new DalError(
       429,
       'OTP_MAX_ATTEMPTS',
@@ -168,8 +169,8 @@ export async function verifyCampusOtp(
       data: { otpAttempts: { increment: 1 } },
     });
     safeVerifAudit(
-      'otp.failed',
-      { reason: 'INVALID_OR_EXPIRED_OTP', campusEmail: maskEmail(input.campusEmail) },
+      'otp.verification_failed',
+      { reason: 'INVALID_OR_EXPIRED_OTP', campusEmail: maskEmail(input.campusEmail), result: 'denied' },
       session.userId
     );
     throw new DalError(422, 'OTP_INVALID', 'Kode OTP tidak valid atau sudah kedaluwarsa.');

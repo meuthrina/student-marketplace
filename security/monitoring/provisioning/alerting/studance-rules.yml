@@ -1,0 +1,313 @@
+# File security/monitoring/provisioning/alerting/studance-rules.yml melakukan
+# provisioning otomatis aturan alert deteksi keamanan Studance (DET-01, DET-02,
+# DET-03, DET-04a, dan DET-04b) pada Grafana Unified Alerting berbasis datasource Loki.
+# Acuan: docs/arsitektur.md, security/risk-register.md (R-01..R-08), dan security/detection/det-01..04*.yml
+
+apiVersion: 1
+
+# Kelompok aturan deteksi keamanan Studance dengan interval evaluasi 1 menit
+groups:
+  - orgId: 1
+    name: studance-security-detections
+    folder: Studance Security
+    interval: 1m
+    rules:
+      # DET-01: Brute force / password guessing pada endpoint login (service="app")
+      - uid: det-01-password-guessing
+        title: "DET-01: Brute Force Login Studance (auth.login_failed > 10 / 5m)"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: studance-loki
+            model:
+              expr: 'sum by (ip) (count_over_time({job="studance", service="app"} | json | event="auth.login_failed" [5m]))'
+              queryType: instant
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              type: reduce
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 10
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: B
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: Alerting
+        for: 1m
+        annotations:
+          summary: "Terdeteksi > 10 kegagalan login (auth.login_failed) dari satu IP dalam 5 menit."
+          playbook: "security/playbooks/PB-01.md"
+        labels:
+          rule: DET-01
+          severity: high
+
+      # DET-02: Pelanggaran otorisasi admin (/admin*) dan penolakan CSRF (service="app")
+      - uid: det-02-admin-authz-csrf
+        title: "DET-02: Pelanggaran Otorisasi Admin / Penolakan CSRF (> 3 / 10m)"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: studance-loki
+            model:
+              expr: 'sum by (ip) (count_over_time({job="studance", service="app"} | json | event="csrf.rejected" or (event="authz.denied" and route=~"^(/admin|/api/v1/admin).*") [10m]))'
+              queryType: instant
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              type: reduce
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 3
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: B
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: Alerting
+        for: 1m
+        annotations:
+          summary: "Terdeteksi > 3 percobaan akses admin tidak sah atau penolakan CSRF dalam 10 menit."
+          playbook: "security/playbooks/PB-02.md"
+        labels:
+          rule: DET-02
+          severity: high
+
+      # DET-03: Reconnaissance & path probing 403/404 pada Caddy (service="proxy")
+      - uid: det-03-recon-path-probing
+        title: "DET-03: Path Probing & Burst 403/404 Caddy (> 20 / 5m)"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: studance-loki
+            model:
+              expr: 'sum by (request_remote_ip) (count_over_time({job="studance", service="proxy"} | json | status=~"403|404" [5m]))'
+              queryType: instant
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              type: reduce
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 20
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: B
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: Alerting
+        for: 1m
+        annotations:
+          summary: "Terdeteksi > 20 respons 403/404 (path probing) dari satu remote_ip Caddy dalam 5 menit."
+          playbook: "security/playbooks/PB-03.md"
+        labels:
+          rule: DET-03
+          severity: medium
+
+      # DET-04a: Anomali kegagalan verifikasi OTP .ac.id (terpisah dari DET-04b)
+      - uid: det-04a-otp-verification-failed
+        title: "DET-04a: Kegagalan Verifikasi OTP Kampus Berulang (> 5 / 5m)"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: studance-loki
+            model:
+              expr: 'sum by (actorHash) (count_over_time({job="studance", service="app"} | json | event="otp.verification_failed" [5m]))'
+              queryType: instant
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              type: reduce
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 5
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: B
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: Alerting
+        for: 1m
+        annotations:
+          summary: "Terdeteksi > 5 kegagalan verifikasi OTP kampus per actorHash dalam 5 menit."
+          playbook: "security/playbooks/PB-04.md"
+        labels:
+          rule: DET-04a
+          severity: high
+
+      # DET-04b: Anomali frekuensi penarikan saldo dompet (terpisah dari DET-04a)
+      - uid: det-04b-wallet-withdraw-anomaly
+        title: "DET-04b: Frekuensi Penarikan Saldo Dompet Tinggi (> 3 / 5m)"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: studance-loki
+            model:
+              expr: 'sum by (actorHash) (count_over_time({job="studance", service="app"} | json | event="wallet.withdraw_requested" [5m]))'
+              queryType: instant
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              type: reduce
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 3
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: B
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: Alerting
+        for: 1m
+        annotations:
+          summary: "Terdeteksi > 3 permintaan penarikan saldo dompet per actorHash dalam 5 menit."
+          playbook: "security/playbooks/PB-04.md"
+        labels:
+          rule: DET-04b
+          severity: high

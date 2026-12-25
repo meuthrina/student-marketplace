@@ -1,0 +1,62 @@
+=== Pemindaian Jaringan Pasca-Segmentasi (S-1) ===
+Timestamp (UTC): 2026-12-25T11:08:47Z
+Host WSL: IMANDWTYII (172.21.250.180)
+Catatan: nmap tidak terpasang di Ubuntu WSL (sudo non-interaktif tidak tersedia); verifikasi direkam dengan docker ps, docker network inspect, ss -tlpn, dan nc -zv (TCP connect probe).
+
+=== docker compose ps (AFTER) ===
+NAME                          IMAGE                     COMMAND                  SERVICE   CREATED          STATUS          PORTS
+student-marketplace-app-1     student-marketplace-app   "docker-entrypoint.s…"   app       19 seconds ago   Up 18 seconds   3000/tcp
+student-marketplace-db-1      postgres:17-alpine        "docker-entrypoint.s…"   db        19 seconds ago   Up 18 seconds   5432/tcp
+student-marketplace-proxy-1   caddy:2.9-alpine          "caddy run --config …"   proxy     19 seconds ago   Up 18 seconds   0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+
+=== Segmentasi Jaringan Docker (Internal Flag) ===
+NAME                           DRIVER    SCOPE
+student-marketplace_backend    bridge    local
+student-marketplace_default    bridge    local
+student-marketplace_frontend   bridge    local
+student-marketplace_frontend: internal=false subnet=172.19.0.0/16
+student-marketplace_backend: internal=true subnet=172.20.0.0/16
+
+=== ss -tlpn (AFTER) ===
+State  Recv-Q Send-Q  Local Address:Port  Peer Address:PortProcess
+LISTEN 0      4096    127.0.0.53%lo:53         0.0.0.0:*          
+LISTEN 0      1000   10.255.255.254:53         0.0.0.0:*          
+LISTEN 0      4096          0.0.0.0:80         0.0.0.0:*          
+LISTEN 0      4096          0.0.0.0:22         0.0.0.0:*          
+LISTEN 0      4096          0.0.0.0:443        0.0.0.0:*          
+LISTEN 0      4096        127.0.0.1:37059      0.0.0.0:*          
+LISTEN 0      4096       127.0.0.54:53         0.0.0.0:*          
+LISTEN 0      4096             [::]:80            [::]:*          
+LISTEN 0      4096             [::]:22            [::]:*          
+LISTEN 0      4096             [::]:443           [::]:*          
+LISTEN 0      4096                *:5433             *:*          
+
+=== nc -zv -w 3 127.0.0.1 (AFTER) ===
+Connection to 127.0.0.1 22 port [tcp/ssh] succeeded!
+Connection to 127.0.0.1 80 port [tcp/http] succeeded!
+Connection to 127.0.0.1 443 port [tcp/https] succeeded!
+nc: connect to 127.0.0.1 port 3000 (tcp) failed: Connection refused
+nc: connect to 127.0.0.1 port 5432 (tcp) failed: Connection refused
+Connection to 127.0.0.1 5433 port [tcp/*] succeeded!
+
+=== nc -zv -w 3 172.21.250.180 (AFTER) ===
+Connection to 172.21.250.180 22 port [tcp/ssh] succeeded!
+Connection to 172.21.250.180 80 port [tcp/http] succeeded!
+Connection to 172.21.250.180 443 port [tcp/https] succeeded!
+nc: connect to 172.21.250.180 port 3000 (tcp) failed: Connection refused
+nc: connect to 172.21.250.180 port 5432 (tcp) failed: Connection refused
+Connection to 172.21.250.180 5433 port [tcp/*] succeeded!
+
+=== Uji Isolasi Proxy -> DB (Wajib Gagal: proxy tidak di jaringan backend) ===
+nc: bad address 'db'
+
+=== Uji Negatif Container App Hardening ===
+id: uid=1001(nextjs) gid=1001(nodejs) groups=1001(nodejs)
+CapEff: CapEff:	0000000000000000
+touch /app/uji: touch: /app/uji: Read-only file system
+secrets mounted: total 8
+drwxr-xr-x    2 root     root          4096 Dec 25 11:08 .
+drwxr-xr-x    1 root     root          4096 Dec 25 11:08 ..
+-rwxrwxrwx    1 node     node            64 Dec 25 11:07 better_auth_secret
+-rwxrwxrwx    1 node     node            79 Dec 25 11:07 database_url
+-rwxrwxrwx    1 node     node            64 Dec 25 11:07 studance_master_key

@@ -1,0 +1,72 @@
+# File compose.monitoring.yaml mendefinisikan stack logging & deteksi terpusat
+# Grafana Alloy + Loki + Grafana untuk dijalankan bersama `compose.yaml`:
+#   docker compose -f compose.yaml -f compose.monitoring.yaml up -d
+# Loki & Alloy terisolasi pada jaringan internal `monitoring`, sementara Grafana
+# hanya diikat ke loopback lokal `127.0.0.1:3001:3000`.
+# Acuan: docs/arsitektur.md, security/risk-register.md (R-08), dan security/monitoring/config.alloy
+
+# Definisi layanan logging & observability terpusat Studance
+services:
+  # Server penyimpanan log terpusat Loki (tanpa publikasi port ke host)
+  loki:
+    image: grafana/loki:3.4.2
+    restart: unless-stopped
+    command:
+      - -config.file=/etc/loki/local-config.yaml
+    # Mount konfigurasi Loki baca-saja dan volume data persisten untuk retensi 14 hari
+    volumes:
+      - ./security/monitoring/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    networks:
+      - monitoring
+
+  # Kolektor log Grafana Alloy (hanya baca stdout kontainer app & proxy via Docker socket RO)
+  alloy:
+    image: grafana/alloy:v1.7.5
+    restart: unless-stopped
+    command:
+      - run
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    # Mount konfigurasi Alloy dan Docker socket secara read-only (tanpa membaca audit.jsonl)
+    volumes:
+      - ./security/monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - monitoring
+    depends_on:
+      - loki
+
+  # Dasbor visualisasi & alerting Grafana (hanya dapat diakses melalui loopback 127.0.0.1:3001)
+  grafana:
+    image: grafana/grafana:11.6.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3000"
+    # Kredensial admin dibaca dari environment variable (dilarang hardcode password di repo)
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD before starting Grafana}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    # Provisioning datasource Loki & folder alerting otomatis secara read-only
+    volumes:
+      - ./security/monitoring/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    # Terhubung ke jaringan internal monitoring (ke Loki) dan frontend (agar port loopback aktif)
+    networks:
+      - monitoring
+      - frontend
+    depends_on:
+      - loki
+
+# Jaringan internal terisolasi untuk lalu lintas log Alloy -> Loki <- Grafana
+networks:
+  monitoring:
+    driver: bridge
+    internal: true
+
+# Volume persisten untuk penyimpanan indeks/chunks Loki dan state dasbor Grafana
+volumes:
+  loki_data:
+  grafana_data:

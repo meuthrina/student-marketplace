@@ -1,0 +1,19 @@
+# File security/monitoring/provisioning/datasources/loki.yml melakukan provisioning
+# otomatis datasource Loki pada Grafana agar langsung siap dipakai untuk query LogQL
+# `{job="studance"}` dan aturan deteksi alert `DET-01..04`.
+# Acuan: docs/arsitektur.md dan security/risk-register.md (R-08)
+
+apiVersion: 1
+
+# Daftar datasource yang diprovisioning otomatis saat Grafana mulai berjalan
+datasources:
+  - name: Loki
+    uid: studance-loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    isDefault: true
+    editable: false
+    jsonData:
+      timeout: 60
+      maxLines: 1000

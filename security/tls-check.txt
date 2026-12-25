@@ -1,0 +1,70 @@
+=== Pengujian TLS 1.2/1.3, HSTS, dan Redirect HTTP->HTTPS (S-1) ===
+Timestamp (UTC): 2026-12-25T11:08:51Z
+Domain Lokal: studance.test -> 127.0.0.1
+Root CA Lokal: /tmp/caddy-root.crt (diekstrak dari container proxy, tidak di-commit)
+
+=== 1. TLS 1.3 Handshake (Harus SUKSES) ===
+$ openssl s_client -connect 127.0.0.1:443 -servername studance.test -CAfile /tmp/caddy-root.crt -tls1_3 </dev/null
+-----BEGIN CERTIFICATE-----
+subject=
+issuer=CN=Caddy Local Authority - ECC Intermediate
+New, TLSv1.3, Cipher is TLS_AES_128_GCM_SHA256
+Protocol: TLSv1.3
+Verify return code: 0 (ok)
+    Protocol  : TLSv1.3
+    Cipher    : TLS_AES_128_GCM_SHA256
+    Verify return code: 0 (ok)
+
+=== 2. TLS 1.1 Handshake (Uji Negatif: Harus DITOLAK) ===
+$ openssl s_client -connect 127.0.0.1:443 -servername studance.test -tls1_1 </dev/null
+No client certificate CA names sent
+Negotiated TLS1.3 group: <NULL>
+---
+SSL handshake has read 0 bytes and written 7 bytes
+Verification: OK
+---
+New, (NONE), Cipher is (NONE)
+Protocol: TLSv1.3
+This TLS version forbids renegotiation.
+Compression: NONE
+Expansion: NONE
+No ALPN negotiated
+Early data was not sent
+Verify return code: 0 (ok)
+---
+
+=== 3. HTTPS Headers dengan Root CA Caddy (Tanpa -k) ===
+$ curl -sI --resolve studance.test:443:127.0.0.1 --cacert /tmp/caddy-root.crt https://studance.test
+HTTP/2 200 
+alt-svc: h3=":443"; ma=2592000
+cache-control: private, no-cache, no-store, max-age=0, must-revalidate
+content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+content-type: text/html; charset=utf-8
+date: Fri, 25 Dec 2026 11:08:51 GMT
+link: </_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2>; rel=preload; as="font"; crossorigin=""; type="font/woff2", </_next/static/media/d902bc2bfdd0a4cb-s.p.1g73gv09-xcb6.woff2>; rel=preload; as="font"; crossorigin=""; type="font/woff2", </_next/static/media/e63b65bb308a9351-s.p.3j3877k49yy0l.woff2>; rel=preload; as="font"; crossorigin=""; type="font/woff2", </_next/static/chunks/3n1y91p7800at.css>; rel=preload; as="style"
+permissions-policy: camera=(), microphone=(), geolocation=()
+referrer-policy: strict-origin-when-cross-origin
+server: Caddy
+strict-transport-security: max-age=31536000; includeSubDomains
+vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding
+x-content-type-options: nosniff
+x-nextjs-postponed: 1
+x-nextjs-prerender: 1
+x-nextjs-stale-time: 300
+
+
+=== 4. HTTP -> HTTPS Redirect (Port 80) ===
+$ curl -sI --resolve studance.test:80:127.0.0.1 http://studance.test
+HTTP/1.1 308 Permanent Redirect
+Connection: close
+Location: https://studance.test/
+Server: Caddy
+Date: Fri, 25 Dec 2026 11:08:51 GMT
+
+
+=== 5. Sampel Log Akses JSON Terstruktur dari Caddy (stdout) ===
+proxy-1  | {"level":"info","ts":1798196910.417099,"logger":"tls.obtain","msg":"obtaining certificate","identifier":"studance.test"}
+proxy-1  | {"level":"info","ts":1798196910.4254043,"logger":"tls.obtain","msg":"certificate obtained successfully","identifier":"studance.test","issuer":"local"}
+proxy-1  | {"level":"info","ts":1798196910.4255672,"logger":"tls.obtain","msg":"releasing lock","identifier":"studance.test"}
+proxy-1  | {"level":"info","ts":1798196931.2420228,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"172.19.0.1","remote_port":"34536","client_ip":"172.19.0.1","proto":"HTTP/2.0","method":"HEAD","host":"studance.test","uri":"/","headers":{"User-Agent":["curl/8.18.0"],"Accept":["*/*"]},"tls":{"resumed":false,"version":772,"cipher_suite":4865,"proto":"h2","server_name":"studance.test"}},"bytes_read":0,"user_id":"","duration":0.108025783,"size":0,"status":200,"resp_headers":{"Content-Type":["text/html; charset=utf-8"],"Vary":["rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"],"X-Content-Type-Options":["nosniff"],"Content-Security-Policy":["default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"],"Link":["</_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2>; rel=preload; as=\"font\"; crossorigin=\"\"; type=\"font/woff2\", </_next/static/media/d902bc2bfdd0a4cb-s.p.1g73gv09-xcb6.woff2>; rel=preload; as=\"font\"; crossorigin=\"\"; type=\"font/woff2\", </_next/static/media/e63b65bb308a9351-s.p.3j3877k49yy0l.woff2>; rel=preload; as=\"font\"; crossorigin=\"\"; type=\"font/woff2\", </_next/static/chunks/3n1y91p7800at.css>; rel=preload; as=\"style\""],"Alt-Svc":["h3=\":443\"; ma=2592000"],"X-Nextjs-Stale-Time":["300"],"Cache-Control":["private, no-cache, no-store, max-age=0, must-revalidate"],"Server":["Caddy"],"Date":["Fri, 25 Dec 2026 11:08:51 GMT"],"Permissions-Policy":["camera=(), microphone=(), geolocation=()"],"Strict-Transport-Security":["max-age=31536000; includeSubDomains"],"Referrer-Policy":["strict-origin-when-cross-origin"],"X-Nextjs-Prerender":["1"],"X-Nextjs-Postponed":["1"]}}
+proxy-1  | {"level":"info","ts":1798196931.2537465,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"172.19.0.1","remote_port":"53718","client_ip":"172.19.0.1","proto":"HTTP/1.1","method":"HEAD","host":"studance.test","uri":"/","headers":{"User-Agent":["curl/8.18.0"],"Accept":["*/*"]}},"bytes_read":0,"user_id":"","duration":0.000048906,"size":0,"status":308,"resp_headers":{"Server":["Caddy"],"Connection":["close"],"Location":["https://studance.test/"],"Content-Type":[]}}

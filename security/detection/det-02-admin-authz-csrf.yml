@@ -1,0 +1,47 @@
+# File security/detection/det-02-admin-authz-csrf.yml mendokumentasikan aturan deteksi
+# DET-02 bergaya Sigma untuk mendeteksi upaya eskalasi hak akses ke /admin atau
+# penolakan CSRF Same-Origin pada aliran log aplikasi Studance (`service="app"`).
+# Acuan: docs/arsitektur.md, security/risk-register.md (R-02, R-05), dan security/runtime/audit-logger.ts
+
+title: "DET-02: Deteksi Pelanggaran Otorisasi Admin & Penolakan CSRF"
+id: det-02-admin-authz-csrf
+status: active
+description: >
+  Mendeteksi percobaan akses tidak sah (`authz.denied` pada `/admin*` atau `/api/v1/admin*`)
+  maupun permintaan lintas situs yang ditolak (`csrf.rejected`) dari aliran log
+  `service="app"` melebihi 3 kali per IP dalam jendela 10 menit.
+references:
+  - security/risk-register.md (R-02, R-05)
+  - security/playbooks/PB-02.md
+author: Studance Security Team
+date: 2026-12-25
+tags:
+  - attack.initial_access
+  - attack.privilege_escalation
+  - attack.t1078
+  - attack.t1190
+  - studance.r02
+logsource:
+  product: studance
+  service: app
+  definition: "Stdout JSON terstruktur dari lib/auth/guards.ts & lib/api/origin.ts"
+detection:
+  # Deteksi penolakan otorisasi rute admin maupun penolakan Origin/Sec-Fetch-Site CSRF
+  selection_admin_authz:
+    service: app
+    event: authz.denied
+    route_regex: "^(/admin|/api/v1/admin)"
+  selection_csrf:
+    service: app
+    event: csrf.rejected
+  condition: "(selection_admin_authz or selection_csrf) | count() by ip > 3 in 10m"
+  logql: 'sum by (ip) (count_over_time({job="studance", service="app"} | json | event="csrf.rejected" or (event="authz.denied" and route=~"^(/admin|/api/v1/admin).*") [10m])) > 3'
+  threshold:
+    operator: gt
+    value: 3
+    window: 10m
+    for: 1m
+falsepositives:
+  - Ekstensi peramban atau proxy perusahaan yang memodifikasi header Origin secara keliru.
+  - Penguji QA/mahasiswa menguji endpoint admin memakai akun non-admin secara manual.
+level: high

@@ -4,6 +4,9 @@
  * Acuan: docs/arsitektur.md & docs/keamanan.md
  */
 
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect, vi, afterEach } from "vitest";
 
 // Bypass penanda runtime server-only saat dijalankan di Vitest
@@ -127,5 +130,39 @@ describe("Validasi Environment Server (lib/env.ts)", () => {
     vi.stubEnv("AUTH_SECRET", "");
 
     expect(() => getServerEnv()).toThrow(/BETTER_AUTH_SECRET/);
+  });
+
+  // Kasus 4: Prioritas 1 membaca nilai secret dari berkas *_FILE dan melakukan trim
+  it("memprioritaskan pembacaan secret dari berkas *_FILE dibandingkan process.env", () => {
+    // Buat direktori sementara terisolasi di os.tmpdir() untuk berkas secret uji
+    const tempDir = mkdtempSync(join(tmpdir(), "studance-env-secret-"));
+    try {
+      // Path berkas secret sementara untuk DATABASE_URL dan BETTER_AUTH_SECRET
+      const dbUrlFile = join(tempDir, "database_url");
+      const authSecretFile = join(tempDir, "better_auth_secret");
+      const masterKeyFile = join(tempDir, "studance_master_key");
+
+      // Tulis nilai uji dengan spasi/newline di ujung untuk memverifikasi proses trim
+      writeFileSync(dbUrlFile, "postgresql://secret:pass@db:5432/studance_prod\n", "utf8");
+      writeFileSync(authSecretFile, `${"s".repeat(40)}  \n`, "utf8");
+      writeFileSync(masterKeyFile, "deadbeef-master-key-test\n", "utf8");
+
+      // Stub *_FILE agar mengalahkan nilai fallback process.env
+      vi.stubEnv("DATABASE_URL", "postgresql://fallback:fallback@localhost:5433/fallback");
+      vi.stubEnv("DATABASE_URL_FILE", dbUrlFile);
+      vi.stubEnv("BETTER_AUTH_SECRET", "pendek");
+      vi.stubEnv("BETTER_AUTH_SECRET_FILE", authSecretFile);
+      vi.stubEnv("STUDANCE_MASTER_KEY", "fallback-master-key");
+      vi.stubEnv("STUDANCE_MASTER_KEY_FILE", masterKeyFile);
+
+      // Verifikasi seluruh nilai berasal dari berkas secret dan telah di-trim
+      const env = getServerEnv();
+      expect(env.DATABASE_URL).toBe("postgresql://secret:pass@db:5432/studance_prod");
+      expect(env.BETTER_AUTH_SECRET).toBe("s".repeat(40));
+      expect(env.STUDANCE_MASTER_KEY).toBe("deadbeef-master-key-test");
+    } finally {
+      // Bersihkan direktori sementara setelah pengujian selesai
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

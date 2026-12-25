@@ -1,0 +1,58 @@
+// File security/monitoring/config.alloy mengonfigurasi Grafana Alloy untuk
+// mengumpulkan log stdout Docker HANYA dari layanan `app` dan `proxy` Studance
+// melalui socket read-only (/var/run/docker.sock:ro), memberi label job="studance"
+// dan service="app|proxy", lalu mengirimkannya ke Loki internal.
+// Sengaja TIDAK membaca security/logs/audit.jsonl agar tidak terjadi duplikasi event di Loki.
+// Acuan: docs/arsitektur.md, security/risk-register.md (R-08), dan security/runtime/audit-logger.ts
+
+// Temukan seluruh kontainer Docker yang sedang berjalan melalui socket read-only
+discovery.docker "studance_containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+// Saring hanya kontainer service `app` dan `proxy` milik stack Compose Studance
+discovery.relabel "studance_logs" {
+  targets = discovery.docker.studance_containers.targets
+
+  // Pertahankan hanya kontainer yang memiliki label service app atau proxy
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "(app|proxy)"
+    action        = "keep"
+  }
+
+  // Tetapkan label job seragam untuk query LogQL {job="studance"}
+  rule {
+    target_label = "job"
+    replacement  = "studance"
+  }
+
+  // Salin nama service (app atau proxy) menjadi label stream Loki
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  // Simpan nama kontainer tanpa awalan slash untuk kebutuhan korelasi insiden
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+// Baca log stdout/stderr kontainer terpilih secara real-time (sumber tunggal)
+loki.source.docker "studance_stdout" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.relabel.studance_logs.output
+  relabel_rules = discovery.relabel.studance_logs.rules
+  forward_to    = [loki.write.local.receiver]
+}
+
+// Kirim seluruh stream log terstruktur ke endpoint Loki di jaringan monitoring internal
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

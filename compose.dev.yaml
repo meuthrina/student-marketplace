@@ -1,0 +1,24 @@
+# File compose.dev.yaml adalah konfigurasi override khusus pengembangan dan pengujian lokal
+# (dipakai dengan: docker compose -f compose.yaml -f compose.dev.yaml up).
+# Sengaja TIDAK dinamai compose.override.yaml agar `docker compose up` selalu berjalan
+# dalam mode produksi/KKS tersegmentasi yang aman secara default.
+# Acuan: docs/arsitektur.md, security/risk-register.md (R-01), dan security/hardening-notes.md
+
+# Override layanan khusus lingkungan pengembangan lokal (localhost only)
+services:
+  # Nonaktifkan auto-start reverse proxy Caddy saat mode dev lokal via profile khusus
+  proxy:
+    profiles:
+      - prod-proxy
+
+  # Terbitkan port aplikasi hanya pada loopback lokal jika dijalankan lewat Docker saat dev
+  app:
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  # Terbitkan port PostgreSQL hanya pada loopback lokal (127.0.0.1:5433) untuk Prisma, Vitest, dan Playwright
+  db:
+    ports:
+      - "127.0.0.1:5433:5432"

@@ -50,6 +50,10 @@ next-env.d.ts
 # Security artifacts
 security/keys/
 security/logs/
+security/secrets/
+backups/
+*.age
+backup-key*.txt
 
 
 # Prisma Generated Client

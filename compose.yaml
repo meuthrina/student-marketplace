@@ -1,28 +1,67 @@
+# File compose.yaml mendefinisikan topologi kontainer produksi/KKS tersegmentasi Studance:
+# hanya reverse proxy Caddy 2 yang menerbitkan port 80/443, layanan aplikasi terisolasi tanpa
+# port host, dan basis data PostgreSQL berada pada jaringan backend internal tanpa akses internet.
+# Acuan: docs/arsitektur.md, security/risk-register.md (R-01, R-04, R-07, R-08), dan security/hardening-notes.md
+
+# Definisi layanan kontainer mode produksi/KKS tersegmentasi
 services:
+  # Gerbang reverse proxy tunggal (Caddy 2) yang menangani TLS 1.2/1.3, HSTS, dan log akses JSON
+  proxy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    # Hanya layanan proxy yang diizinkan menerbitkan port ke host
+    ports:
+      - "80:80"
+      - "443:443"
+    # Mount konfigurasi Caddyfile baca-saja serta volume sertifikat dan state Caddy
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    # Proxy hanya terhubung ke jaringan frontend agar tidak memiliki rute langsung ke database
+    networks:
+      - frontend
+    depends_on:
+      - app
+
+  # Layanan aplikasi Next.js 16 (standalone) dengan hardening runtime least privilege
   app:
     build: .
     user: "1001:1001"
     read_only: true
+    # Ruang tulis sementara di memori untuk operasi runtime tanpa membuka disk kontainer
     tmpfs:
       - /tmp
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
-    env_file: .env
-    ports:
-      - "127.0.0.1:3000:3000"
+    # Tanpa direktif ports: hanya dapat dijangkau melalui reverse proxy Caddy pada jaringan frontend
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      BETTER_AUTH_URL: "https://studance.test"
+      DATABASE_URL_FILE: /run/secrets/database_url
+      BETTER_AUTH_SECRET_FILE: /run/secrets/better_auth_secret
+      STUDANCE_MASTER_KEY_FILE: /run/secrets/studance_master_key
+    # Injeksi secrets melalui berkas /run/secrets/* (tidak di-bake ke image maupun env)
+    secrets:
+      - database_url
+      - better_auth_secret
+      - studance_master_key
+    # Terhubung ke jaringan frontend (dari Caddy) dan backend (menuju PostgreSQL)
+    networks:
+      - frontend
+      - backend
     restart: unless-stopped
     depends_on:
       - db
 
+  # Layanan basis data PostgreSQL 17 Alpine terisolasi penuh pada jaringan backend internal
   db:
-    # Catatan: diselaraskan ke PostgreSQL 18 (bila memakai volume Postgres 17 lama, backup & restore dulu).
     image: postgres:17-alpine
-    # Isolasi jaringan (R-01): ikat hanya ke localhost pada lingkungan pengembangan.
-    # Pada produksi, hapus blok `ports:` seluruhnya agar PostgreSQL hanya terjangkau via jaringan internal Compose.
-    ports:
-      - "127.0.0.1:5433:5432"
+    # Tanpa direktif ports: tidak dapat diakses dari host maupun jaringan eksternal
     cap_drop:
       - ALL
     cap_add:
@@ -32,12 +71,42 @@ services:
       - SETUID
       - DAC_OVERRIDE
     restart: unless-stopped
+    # Kredensial database dibaca dari Docker secrets melalui POSTGRES_PASSWORD_FILE
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-studance_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-studance_secure_password}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
       POSTGRES_DB: ${POSTGRES_DB:-studance_db}
+    secrets:
+      - db_password
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    # Isolasi penuh: database hanya berada di jaringan internal tanpa akses internet
+    networks:
+      - backend
 
+# Segmentasi jaringan Docker Compose (frontend untuk akses proxy-app, backend internal untuk app-db)
+networks:
+  # Jaringan publik terbatas untuk komunikasi proxy Caddy (port 80/443) dan layanan app
+  frontend:
+    driver: bridge
+  # Jaringan internal terisolasi untuk komunikasi app <-> db tanpa rute keluar ke internet
+  backend:
+    driver: bridge
+    internal: true
+
+# Pemetaan berkas Docker secrets dari direktori lokal ter-ignore Git (bukan hardcode di Compose)
+secrets:
+  db_password:
+    file: ${STUDANCE_SECRETS_DIR:-./security/secrets}/db_password
+  database_url:
+    file: ${STUDANCE_SECRETS_DIR:-./security/secrets}/database_url
+  better_auth_secret:
+    file: ${STUDANCE_SECRETS_DIR:-./security/secrets}/better_auth_secret
+  studance_master_key:
+    file: ${STUDANCE_SECRETS_DIR:-./security/secrets}/studance_master_key
+
+# Volume persisten untuk basis data dan data/konfigurasi TLS Caddy
 volumes:
   postgres_data:
+  caddy_data:
+  caddy_config:

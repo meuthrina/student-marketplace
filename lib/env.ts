@@ -1,18 +1,65 @@
 /**
  * File lib/env.ts berfungsi sebagai validator environment variable sisi server
- * dengan pendekatan fail-fast berbasis Zod 4 (lazy-parsed & ter-cache) untuk
+ * dengan pendekatan fail-fast berbasis Zod 4 (lazy-parsed & ter-cache) serta
+ * jembatan pembacaan Docker secrets (/run/secrets/* dan *_FILE) untuk
  * memastikan konfigurasi penting database, autentikasi, kriptografi, dan layanan
  * email eksternal valid sebelum digunakan.
- * Acuan: docs/arsitektur.md & docs/keamanan.md
+ * Acuan: docs/arsitektur.md, docs/keamanan.md, dan security/risk-register.md (R-04)
  */
 
 import "server-only";
+import { existsSync, readFileSync } from "node:fs";
 import { z } from "zod";
+
+// Direktori default tempat Docker Compose memasang berkas secret runtime
+const DOCKER_SECRETS_DIR = "/run/secrets";
 
 // Mengubah string kosong atau spasi saja menjadi undefined agar field opsional tidak gagal validasi
 function emptyToUndefined(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
   return trimmed ? trimmed : undefined;
+}
+
+// Membaca isi berkas secret jika tersedia dan mengembalikan nilai yang sudah di-trim
+function readSecretFile(filePath: string | undefined): string | undefined {
+  const normalizedPath = emptyToUndefined(filePath);
+  if (!normalizedPath || !existsSync(normalizedPath)) {
+    return undefined;
+  }
+
+  return emptyToUndefined(readFileSync(normalizedPath, "utf8"));
+}
+
+// Menyelesaikan nilai variabel sensitif dengan prioritas:
+// 1. <NAMA>_FILE, 2. /run/secrets/<nama_lowercase>, 3. process.env.<NAMA>
+export function readSecretEnv(envName: string, fallbackNames: string[] = []): string | undefined {
+  // Prioritas 1: path eksplisit dari variabel <NAMA>_FILE
+  const fromExplicitFile = readSecretFile(process.env[`${envName}_FILE`]);
+  if (fromExplicitFile) {
+    return fromExplicitFile;
+  }
+
+  // Prioritas 2: berkas Docker secret standar di /run/secrets/<nama_lowercase>
+  const fromDockerSecret = readSecretFile(`${DOCKER_SECRETS_DIR}/${envName.toLowerCase()}`);
+  if (fromDockerSecret) {
+    return fromDockerSecret;
+  }
+
+  // Prioritas 3: fallback langsung ke environment variable utama atau alias yang diizinkan
+  const fromProcessEnv = emptyToUndefined(process.env[envName]);
+  if (fromProcessEnv) {
+    return fromProcessEnv;
+  }
+
+  // Periksa nama variabel alias (mis. AUTH_SECRET untuk BETTER_AUTH_SECRET)
+  for (const fallbackName of fallbackNames) {
+    const fallbackValue = emptyToUndefined(process.env[fallbackName]);
+    if (fallbackValue) {
+      return fallbackValue;
+    }
+  }
+
+  return undefined;
 }
 
 // Skema provider email sandbox/transaksional yang didukung oleh Studance
@@ -50,18 +97,17 @@ export type ServerEnv = z.infer<typeof serverEnvSchema>;
 let cachedEnvKey: string | null = null;
 let cachedEnvValue: ServerEnv | null = null;
 
-// Membaca nilai mentah environment server dengan normalisasi fallback dan string kosong
+// Membaca nilai mentah environment server dengan dukungan Docker secrets dan normalisasi string kosong
 function readRawServerEnv() {
-  const emailApiKey = emptyToUndefined(process.env.EMAIL_API_KEY);
+  // Baca API key email melalui jembatan secret agar konsisten dengan variabel sensitif lain
+  const emailApiKey = readSecretEnv("EMAIL_API_KEY");
+  // Baca nama provider email non-sensitif dan normalisasi ke huruf kecil
   const rawProvider = emptyToUndefined(process.env.EMAIL_PROVIDER)?.toLowerCase();
 
   return {
-    DATABASE_URL: emptyToUndefined(process.env.DATABASE_URL) ?? "",
-    BETTER_AUTH_SECRET:
-      emptyToUndefined(process.env.BETTER_AUTH_SECRET) ??
-      emptyToUndefined(process.env.AUTH_SECRET) ??
-      "",
-    STUDANCE_MASTER_KEY: emptyToUndefined(process.env.STUDANCE_MASTER_KEY),
+    DATABASE_URL: readSecretEnv("DATABASE_URL") ?? "",
+    BETTER_AUTH_SECRET: readSecretEnv("BETTER_AUTH_SECRET", ["AUTH_SECRET"]) ?? "",
+    STUDANCE_MASTER_KEY: readSecretEnv("STUDANCE_MASTER_KEY"),
     // Jika API key kosong, otomatis arahkan provider ke 'disabled' agar aplikasi tetap aman berjalan
     EMAIL_PROVIDER: emailApiKey ? rawProvider ?? "disabled" : "disabled",
     EMAIL_API_URL: emptyToUndefined(process.env.EMAIL_API_URL),
