@@ -12,6 +12,8 @@
 
 # testing
 /coverage
+coverage/
+.vitest/
 
 # next.js
 /.next/
@@ -66,3 +68,5 @@ generated/
 playwright/.auth/
 playwright-report/
 test-results/
+
+!.env.test.example

@@ -1161,3 +1161,14 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - Uji S-2: `gitleaks git` (51 commit: `0` secret asli, `2` *false positive* nama env), `studance_runtime` ditolak `CREATE`/`DROP TABLE`, restore `age` `292 ms` dengan hash `storage/` & jumlah baris cocok.
   - Uji S-4: Grafana memuat `5` alert rule (`0` error); Loki LogQL mencatat `DET-02=5`, `DET-03=30`, `DET-01=5` (tertahan *rate limiter* Better Auth `429`), `DET-04a`/`04b` terpisah.
   - Verifikasi akhir S-6: `npx tsc --noEmit` (`0` error), `npm run test:run` (`14/14` file, `86/86` tes lulus), dan `git ls-files` untuk berkas sensitif bersih.
+
+## 2026-12-25 22:20–22:55 WIB — Praktikum Modul 12 PAW (Langkah M12-1 s.d. M12-3, Branch `praktikum/modul-12`)
+- **Alat / Model:** Gemini (Antigravity IDE)
+- **Tujuan & Ringkasan Prompt:** Menyiapkan Vitest 2-project (`unit` & `integrasi`), memasang `@vitest/coverage-v8` dengan ambang root (`lines: 70`, `branches: 60`), membuat safety guard `tests/setup-integrasi.ts` & `.env.test.example`, menambah unit test matriks akses + mocking Server Action (`tests/security/server-action-and-access.test.ts`), mengeksekusi 2 *mutation test* satu per satu lalu memulihkan bersih, menjalankan Playwright E2E + mengambil tangkapan layar laporan HTML, merekam `docs/bukti/audit-modul-12.txt`, serta menyusun `docs/praktikum/modul-12.md`.
+- **Bagian Kode / Berkas yang Terdampak:** `vitest.config.mts`, `package.json`, `package-lock.json`, `.gitignore`, `.env.test.example`, `tests/setup-integrasi.ts`, `tests/security/server-action-and-access.test.ts`, `docs/bukti/audit-modul-12.txt`, `docs/praktikum/modul-12.md`, `docs/praktikum/image/modul-12/ss-01-playwright-report.png`, `docs/praktikum/image/modul-12/ss-02-playwright-akses.png`, `AI_LOG.md`, `.agents/context/timeline.md`.
+- **Korelasi Mata Kuliah:** PAW (`052355` — piramida uji Vitest 2-project, cakupan V8, mocking Server Action, E2E Playwright), Kriptografi (`052357` — cakupan uji Server Action rotasi/pencabutan kunci `Ed25519`), Keamanan Siber (`052353` — matriks RBAC `lib/auth/guards.ts`, *mutation testing* anti-IDOR & otorisasi, triase `npm audit` & Dependabot).
+- **Verifikasi yang Dilakukan (Node `v24.24.0`):**
+  - `npm run test:cakupan` → `15/15` file, `111/111` tes lulus (`Lines 75.42% >= 70%`, `Branches 62.46% >= 60%`).
+  - Mutation Test 1 (`app/etalase-saya/actions.ts`) → `8 failed`, dipulihkan `git checkout --`.
+  - Mutation Test 2 (`lib/dal/berkas.ts`) → `1 failed` (`[IDOR-NEG-01]`), dipulihkan `git checkout --`.
+  - `npm run test:e2e -- --reporter=list,html` → `12/12` tes lulus (`16.3s`); `npx tsc --noEmit` & `npm run lint` diverifikasi bersih.
