@@ -109,3 +109,21 @@ Seluruh nilai dihitung oleh `node scripts/median-lh.mjs docs/praktikum/perf <awa
 | **Uji `POST /api/v1/vitals`** | — | **204** (valid) / **400** (invalid) | Log JSON `{"jenis":"web-vital",...}` terverifikasi baik dari uji manual maupun beacon nyata browser |
 
 - Tangkapan layar laporan HTML Lighthouse lokal pasca-optimasi: [`ss-03-lh-sesudah.png`](../image/modul-14/ss-03-lh-sesudah.png)
+
+
+---
+
+## 5. Hasil Pengukuran Ulang Produksi Vercel (`prod-sesudah` — M14-3)
+
+- **Commit Produksi yang Diukur:** `5264714` (merge PR #15 dari `praktikum/modul-14`, memuat commit optimasi `11b3865`)
+- **Target URL:** `https://studance-bice.vercel.app/cari-jasa`
+- **Jumlah Ulangan & Agregasi:** 5 ulangan identik (`Lighthouse 13.9.1`, `HeadlessChrome/159.0.0.0`, mode mobile simulated), dilaporkan median melalui `node scripts/median-lh.mjs docs/praktikum/perf prod-sesudah`:
+
+| Metrik (Median 5 Ulangan) | Produksi `prod-sebelum` (`9fd507d`) | Produksi `prod-sesudah` (`5264714`) | Selisih |
+| :--- | :---: | :---: | :---: |
+| **Skor Performa** (`0–100`) | **99** | **99** | `0` |
+| **LCP** (`largest-contentful-paint`) | **2.111 ms** | **2.136 ms** | `+25 ms` (noise jaringan ~1%, tetap `<= 2.500 ms`) |
+| **TBT** (`total-blocking-time`) | **31 ms** | **27 ms** | `-4 ms` (`-12,9%`) |
+| **TTFB** (`server-response-time`) | **19 ms** | **20 ms** | `+1 ms` |
+| **CLS** (`cumulative-layout-shift`) | **0.000** | **0.000** | `0.000` |
+| **Elemen LCP** | `<h1>Cari Jasa Terverifikasi</h1>` | `<h1>Cari Jasa Terverifikasi</h1>` | Tetap |

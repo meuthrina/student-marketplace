@@ -1305,3 +1305,24 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - `npx prisma migrate dev --name add_perf_indexes_service_catalog`, `npx prisma generate`, `npm run db:test`: sukses.
   - `npm run lint` (`0` error), `npm run typecheck` (`0` error), `npm run test:run` (`15/15` file, `111/111` tes lulus), `npm run build` (sukses).
   - 5× Lighthouse lokal (`sesudah`: Skor `97`, LCP `915 ms`, TBT `104 ms`, TTFB `4 ms`, CLS `0.000`), CDP INP 4× CPU (`24 ms`), JS transferred (`162.81 KB`), `PRISMA_LOG=query` (`4` baris dengan proyeksi kolom ramping), dan uji `POST /api/v1/vitals` (`204` valid / `400` invalid + log JSON terverifikasi).
+
+
+---
+
+## Log Riwayat Penggunaan AI — Praktikum Modul 14 PAW (M14-3: Pengukuran Produksi Ulang & Laporan Akhir `modul-14.md`)
+
+- **Tanggal & Waktu:** 26 Desember 2026, 03:03 WIB
+- **Alat / Model:** Antigravity (Gemini)
+- **Tujuan & Ringkasan Prompt:**
+  Menjalankan pengukuran ulang 5 ulangan Lighthouse CLI pada URL produksi Vercel (`prod-sesudah` @ commit `5264714` / `11b3865`), memperbarui `docs/praktikum/perf/kondisi-uji.md`, menyusun laporan teknis lengkap 7 bagian `docs/praktikum/modul-14.md` sesuai Rubrik Tabel 5 Modul 14 menggunakan bukti nyata (Lighthouse median, Playwright CDP, `EXPLAIN ANALYZE`, dan log `web-vital` Vercel Runtime Logs), serta menyinkronkan `AI_LOG.md` dan `.agents/context/timeline.md` tanpa mengubah kode aplikasi.
+- **Bagian Kode / Berkas yang Terdampak:**
+  - `docs/praktikum/perf/kondisi-uji.md` (menambahkan hasil `prod-sesudah` & commit produksi `5264714`)
+  - `docs/praktikum/modul-14.md` (baru — laporan teknis lengkap 7 bagian)
+  - `AI_LOG.md` & `.agents/context/timeline.md` (penambahan baris kronologis 41)
+- **Korelasi Mata Kuliah:**
+  - **PAW (`052355`):** Dokumentasi metodologi pengukuran performa web, analisis sebelum–sesudah lab vs produksi, pemantauan Web Vitals produksi, dan prosedur rollback.
+  - **Kriptografi (`052357`):** Menjaga integritas artefak tanpa mengubah modul kriptografi eksisting.
+  - **Keamanan Siber (`052353`):** Memastikan tidak ada `.report.json` atau secrets yang ter-commit serta payload log `web-vital` bersih dari PII.
+- **Verifikasi yang Dilakukan:**
+  - 5× Lighthouse CLI produksi (`https://studance-bice.vercel.app/cari-jasa` → `prod-sesudah`: Skor `99`, LCP `2.136 ms`, TBT `27 ms`, TTFB `20 ms`, CLS `0.000`, elemen LCP `<h1>Cari Jasa Terverifikasi</h1>`).
+  - `git status --untracked-files=all --short` memastikan hanya file dokumentasi yang berubah dan tidak ada `.report.json` maupun perubahan pada `app/`, `components/`, `lib/`, `prisma/`.
