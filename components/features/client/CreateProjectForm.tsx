@@ -1,3 +1,9 @@
+/**
+ * File components/features/client/CreateProjectForm.tsx menyediakan antarmuka formulir
+ * pembuatan proyek baru oleh klien yang terhubung ke POST /api/v1/proyek.
+ * Acuan: docs/kebutuhan.md dan docs/arsitektur.md
+ */
+
 'use client';
 
 import React, { useState } from 'react';
@@ -19,15 +25,15 @@ const CATEGORIES = [
  */
 export function CreateProjectForm() {
   const router = useRouter();
-  const defaultDeadline = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10);
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [description, setDescription] = useState('');
   const [budgetIdr, setBudgetIdr] = useState('1000000');
-  const [deadlineDate, setDeadlineDate] = useState(defaultDeadline);
+  // Hitung tanggal tenggat default (+14 hari) secara lazy saat inisialisasi state agar render tetap murni
+  const [deadlineDate, setDeadlineDate] = useState(() =>
+    new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  );
   const [visibility, setVisibility] = useState<'PUBLIC' | 'CAMPUS_ONLY'>('PUBLIC');
   const [targetCampusDomain, setTargetCampusDomain] = useState('');
 

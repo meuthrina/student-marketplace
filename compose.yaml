@@ -21,8 +21,10 @@ services:
     # Proxy hanya terhubung ke jaringan frontend agar tidak memiliki rute langsung ke database
     networks:
       - frontend
+    # Tunggu hingga layanan aplikasi benar-benar sehat melalui probe /api/health
     depends_on:
-      - app
+      app:
+        condition: service_healthy
 
   # Layanan aplikasi Next.js 16 (standalone) dengan hardening runtime least privilege
   app:
@@ -55,8 +57,35 @@ services:
       - frontend
       - backend
     restart: unless-stopped
+    # Jalankan aplikasi hanya setelah kontainer migrasi Prisma selesai dengan sukses
     depends_on:
-      - db
+      migrate:
+        condition: service_completed_successfully
+    # Probe kesehatan berkala ke endpoint /api/health agar proxy tahu kapan aplikasi siap melayani
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # Layanan migrasi satu kali untuk menerapkan skema Prisma sebelum aplikasi utama berjalan
+  migrate:
+    build:
+      context: .
+      target: builder
+    command:
+      - sh
+      - -c
+      - 'export DATABASE_URL="$$(cat /run/secrets/database_url)" && npx prisma migrate deploy'
+    restart: "no"
+    secrets:
+      - database_url
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
 
   # Layanan basis data PostgreSQL 17 Alpine terisolasi penuh pada jaringan backend internal
   db:
@@ -83,6 +112,13 @@ services:
     # Isolasi penuh: database hanya berada di jaringan internal tanpa akses internet
     networks:
       - backend
+    # Pemeriksaan kesiapan PostgreSQL agar layanan migrate menunggu hingga DB siap menerima koneksi
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-studance_user} -d $${POSTGRES_DB:-studance_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
 # Segmentasi jaringan Docker Compose (frontend untuk akses proxy-app, backend internal untuk app-db)
 networks:

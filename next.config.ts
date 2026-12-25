@@ -1,3 +1,10 @@
+/**
+ * File next.config.ts berfungsi sebagai konfigurasi utama Next.js 16 untuk Studance,
+ * mencakup header keamanan HTTP (CSP, nosniff, Referrer-Policy, Permissions-Policy),
+ * dukungan Cache Components, Turbopack, serta mode output standalone kondisional untuk Docker.
+ * Acuan: docs/arsitektur.md dan docs/keamanan.md
+ */
+
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === "development";
@@ -14,7 +21,8 @@ const csp = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  // Aktifkan output standalone hanya saat build image Docker (BUILD_STANDALONE=1)
+  output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
   poweredByHeader: false,
   /* config options here */
   experimental: {

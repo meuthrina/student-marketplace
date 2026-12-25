@@ -1172,3 +1172,66 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - Mutation Test 1 (`app/etalase-saya/actions.ts`) → `8 failed`, dipulihkan `git checkout --`.
   - Mutation Test 2 (`lib/dal/berkas.ts`) → `1 failed` (`[IDOR-NEG-01]`), dipulihkan `git checkout --`.
   - `npm run test:e2e -- --reporter=list,html` → `12/12` tes lulus (`16.3s`); `npx tsc --noEmit` & `npm run lint` diverifikasi bersih.
+
+
+---
+
+## Log Riwayat Penggunaan AI — Praktikum Modul 13 PAW (`M13-1`: Deployment, Healthcheck, Compose `migrate`, & CI)
+
+- **Tanggal & Waktu:** 25 Desember 2026, 23:33 WIB
+- **Alat / Model:** Antigravity IDE Agent (Gemini)
+- **Tujuan & Ringkasan Prompt:**
+  Eksekusi Langkah M13-1 Praktikum Modul 13 PAW pada branch `praktikum/modul-13`: membuat endpoint `/api/health` (timeout 2,5s), menjadikan `output: "standalone"` kondisional, memperbaiki 1 error lint `CreateProjectForm.tsx`, menyiapkan `prisma.config.ts` untuk `DATABASE_URL_UNPOOLED`, menambahkan layanan `migrate` & rantai `depends_on` pada `compose.yaml` (`postgres:17-alpine`), serta membuat `.github/workflows/ci.yml`.
+- **Bagian Kode / Berkas yang Terdampak:**
+  - `app/api/health/route.ts` (Baru): Endpoint `GET /api/health` dengan `await connection()`, `SELECT 1` berbatas waktu 2,5 detik (`Promise.race` + `clearTimeout`), respons `200` (`ok`) / `503` (`gagal`), dan header `Cache-Control: no-store`.
+  - `next.config.ts` & `Dockerfile`: `output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined` dan `BUILD_STANDALONE=1` di stage `builder`.
+  - `components/features/client/CreateProjectForm.tsx`: Perbaikan `react-hooks/purity` dengan lazy state initializer pada `useState` untuk `deadlineDate`.
+  - `prisma.config.ts` & `package.json`: Prioritas `DATABASE_URL_UNPOOLED ?? DIRECT_URL ?? env("DATABASE_URL")` dan penambahan skrip `typecheck` serta `build:vercel`.
+  - `compose.yaml`: Penambahan `healthcheck` pada `db` (`postgres:17-alpine`) dan `app` (`/api/health`), layanan satu kali `migrate` (`backend` only), serta rantai `depends_on` (`db` healthy -> `migrate` completed -> `app` healthy -> `proxy`).
+  - `.github/workflows/ci.yml` (Baru): Pipeline CI (`postgres:17`, Node 24, `lint`, `typecheck`, `prisma migrate deploy`, `test:run`, `build`, Playwright E2E, dan upload artefak laporan).
+- **Korelasi Mata Kuliah:**
+  - **PAW (`052355`):** Kesiapan deployment produksi (Vercel & Docker standalone), healthcheck dinamis, migrasi otomatis, dan pipeline CI/CD.
+  - **Kriptografi (`052357`):** Menjaga variabel `STUDANCE_MASTER_KEY` tetap terisolasi di CI/Docker secrets tanpa hardcoded secrets.
+  - **Keamanan Siber (`052353`):** Mempertahankan segmentasi jaringan `frontend`/`backend internal: true`, Caddy TLS, non-root `app`, `permissions: { contents: read }` pada CI, serta log error healthcheck tanpa kebocoran kredensial.
+- **Verifikasi yang Dilakukan:**
+  - `git ls-files | Select-String -Pattern '(^|/)\.env'` → hanya `.env.example` dan `.env.test.example`.
+  - `npm run lint` → `0` error.
+  - `npm run typecheck` → `0` error.
+  - `npm run test:run` → `15/15` file (`111/111` tes) lulus.
+  - `BUILD_STANDALONE=1 DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" npm run build` → lulus.
+
+### M13-2: Uji Docker Build, Stack `compose.yaml`, & Endpoint `/api/health` di Ubuntu WSL
+
+- **Tanggal & Waktu:** 25 Desember 2026, 23:53 WIB
+- **Alat / Model:** Antigravity IDE Agent (Gemini)
+- **Tujuan & Ringkasan Prompt:**
+  Eksekusi Langkah M13-2 Praktikum Modul 13 PAW pada branch `praktikum/modul-13`: menguji `docker build`, memeriksa ukuran image & `docker history`, menjalankan stack `compose.yaml` (`-p studance-m13`) di Ubuntu WSL, menguji respons `/api/health` (`200` saat DB hidup & `503` saat DB dihentikan), menyimpan bukti ke `docs/bukti/modul-13-docker.txt`, serta membersihkan stack uji.
+- **Bagian Kode / Berkas yang Terdampak:**
+  - `compose.yaml`: Memperbaiki escaping command layanan `migrate` (mengganti `tr -d '\r\n'` di dalam string YAML ganda yang terinterpretasi menjadi `'rn'` ke single-quoted `'export DATABASE_URL="$$(cat /run/secrets/database_url)" && npx prisma migrate deploy'`).
+  - `docs/bukti/modul-13-docker.txt` (Baru): Bukti terminal asli pemeriksaan image, `docker history`, `id` non-root, `docker compose ps -a`, `logs migrate`, dan `curl` `/api/health` (`200` & `503`) tanpa nilai rahasia.
+- **Korelasi Mata Kuliah:**
+  - **PAW (`052355`):** Verifikasi build image standalone, migrasi otomatis sebelum aplikasi start, dan probe kesiapan `/api/health`.
+  - **Kriptografi (`052357`):** Menjaga secret `studance_master_key` & `database_url` hanya terpasang saat runtime via `/run/secrets/*` dan nihil di layer image `runner`.
+  - **Keamanan Siber (`052353`):** Verifikasi non-root container (`uid=1001(nextjs)`), terminasi TLS Caddy (`HTTP/2` + `HSTS`), serta isolasi jaringan `frontend`/`backend internal: true`.
+- **Verifikasi yang Dilakukan:**
+  - `docker image ls studance` → `studance:v0.3` (`364MB` disk usage, `95.6MB` content size).
+  - `docker history --no-trunc studance:v0.3` → `CLEAN: tidak ada secret/password di layer image runner`.
+  - `docker run --rm --entrypoint id studance:v0.3` → `uid=1001(nextjs)`.
+  - `docker compose -p studance-m13 ps -a` → `db` `Up (healthy)`, `migrate` `Exited (0)`, `app` `Up (healthy)`, `proxy` `Up`.
+  - `curl` HTTPS ke `/api/health` → `HTTP/2 200` (`no-store`, `{"status":"ok",...}`) saat DB hidup, dan `HTTP/2 503` (`no-store`, `{"status":"gagal","komponen":"database"}`) saat DB berhenti.
+
+### M13-1b: Perbaikan CI (`npx prisma generate` sebelum `lint`/`typecheck`) & `build:vercel`
+
+- **Tanggal & Waktu:** 26 Desember 2026, 00:16 WIB
+- **Alat / Model:** Antigravity IDE Agent (Gemini)
+- **Tujuan & Ringkasan Prompt:**
+  Memperbaiki kegagalan CI pada branch `praktikum/modul-13` dengan menjalankan `npx prisma generate` tepat setelah `npm ci` sebelum `npm run lint && npm run typecheck`, serta memperbarui skrip `build:vercel` di `package.json`.
+- **Bagian Kode / Berkas yang Terdampak:**
+  - `.github/workflows/ci.yml`: Menambahkan langkah `Generate Prisma Client` (`npx prisma generate`) setelah `npm ci` (memanfaatkan `DATABASE_URL` di `env:` tingkat job).
+  - `package.json`: Memperbarui `"build:vercel"` menjadi `"prisma generate && prisma migrate deploy && next build"`.
+- **Korelasi Mata Kuliah:**
+  - **PAW (`052355`):** Menjamin artefak `@/generated/prisma/client` tersedia pada lingkungan CI bersih dan deployment Vercel sebelum kompilasi TypeScript/Next.js.
+- **Verifikasi yang Dilakukan:**
+  - `npx prisma generate` → sukses (`Generated Prisma Client (7.10.1)`).
+  - `npm run lint` → `0` error.
+  - `npm run typecheck` → `0` error.
