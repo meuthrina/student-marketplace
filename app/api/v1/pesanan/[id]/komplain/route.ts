@@ -9,12 +9,17 @@ import { NextRequest } from 'next/server';
 import { openOrderDispute } from '@/lib/dal/pesanan';
 import { mapErrorToProblem } from '@/lib/dal/errors';
 import { bacaJson } from '@/lib/api/problem';
+import { validateSameOrigin } from '@/lib/api/origin';
 
 // Tipe konteks parameter dinamis Next.js App Router (id = ID pesanan yang disengketakan)
 type RouteContext = { params: Promise<{ id: string }> };
 
 // Handler POST /api/v1/pesanan/:id/komplain: menerima alasan komplain & membuka tiket sengketa
 export async function POST(request: NextRequest, context: RouteContext) {
+  // Validasi proteksi CSRF (Same-Origin) sebelum memproses mutasi
+  const originError = validateSameOrigin(request);
+  if (originError) return originError;
+
   const { id } = await context.params;
   try {
     // 1. Parse body JSON secara aman (otomatis return 400 Bad Request jika JSON tidak valid)

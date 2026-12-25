@@ -8,12 +8,17 @@
 import { NextRequest } from 'next/server';
 import { approveOrderAcc } from '@/lib/dal/pesanan';
 import { mapErrorToProblem } from '@/lib/dal/errors';
+import { validateSameOrigin } from '@/lib/api/origin';
 
 // Tipe konteks parameter dinamis Next.js App Router (id = ID pesanan yang disetujui)
 type RouteContext = { params: Promise<{ id: string }> };
 
 // Handler PATCH /api/v1/pesanan/:id/acc: memproses ACC klien, cairkan escrow, & terbitkan bukti Ed25519
 export async function PATCH(request: NextRequest, context: RouteContext) {
+  // Validasi proteksi CSRF (Same-Origin) sebelum memproses mutasi
+  const originError = validateSameOrigin(request);
+  if (originError) return originError;
+
   const { id } = await context.params;
   try {
     // Teruskan ID pesanan & header sesi klien ke DAL untuk validasi, pencairan dana, & tanda tangan digital

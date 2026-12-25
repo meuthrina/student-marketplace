@@ -11,6 +11,7 @@ import { requestCampusOtp, verifyCampusOtp } from '@/lib/dal/verifikasi';
 import { mapErrorToProblem } from '@/lib/dal/errors';
 import { otpActionSchema } from '@/lib/validations/verifikasi';
 import { bacaJson, problemTooManyRequests } from '@/lib/api/problem';
+import { validateSameOrigin } from '@/lib/api/origin';
 import {
   checkRateLimit,
   getClientIp,
@@ -19,6 +20,10 @@ import {
 
 // Handler POST /api/v1/verifikasi/otp: menangani permintaan kode OTP baru maupun verifikasi kode OTP
 export async function POST(request: NextRequest) {
+  // Validasi proteksi CSRF (Same-Origin) sebelum memproses mutasi
+  const originError = validateSameOrigin(request);
+  if (originError) return originError;
+
   try {
     // 1. Terapkan rate limiter ketat khusus OTP (maks 3 request/menit per IP) untuk cegah spam & brute-force
     const ip = getClientIp(request);

@@ -24,6 +24,7 @@ import { validateUploadedFile } from '@/security/runtime/file-validator';
 import { appendAuditLog, maskEmail } from '@/security/runtime/audit-logger';
 import { writePrivateFile } from './storage';
 import { DalError } from './errors';
+import { sendCampusOtpEmail } from '@/lib/eksternal/email';
 
 // Batas maksimal percobaan salah memasukkan kode OTP sebelum kode dikunci (cegah brute-force)
 const MAX_OTP_ATTEMPTS = 5;
@@ -78,7 +79,23 @@ export async function requestCampusOtp(
     session.userId
   );
 
-  // Pada lingkungan dev (tanpa SMTP), kembalikan kode OTP simulasi.
+  // Kirim kode OTP via adapter email eksternal (sandbox/transaksional) dengan fallback halus
+  const emailResult = await sendCampusOtpEmail({
+    to: input.campusEmail,
+    otpCode: code,
+    expiresInMinutes: 15,
+  });
+
+  // Susun metadata status pengiriman email yang ramah pengguna untuk UI/API
+  const emailDelivery = {
+    sent: emailResult.sent,
+    fallback: emailResult.fallback,
+    message: emailResult.sent
+      ? 'Kode OTP telah dikirim ke email kampus Anda.'
+      : 'Pengiriman email sedang terkendala. Silakan coba beberapa saat lagi atau gunakan jalur verifikasi KTM.',
+  };
+
+  // Pada lingkungan dev (tanpa SMTP), kembalikan kode OTP simulasi; di produksi JANGAN pernah diekspos.
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
     console.info(
@@ -88,8 +105,9 @@ export async function requestCampusOtp(
 
   return {
     status: 'OTP_SENT' as const,
-    message: 'Kode OTP 6-digit telah dibuat dan berlaku selama 15 menit.',
+    message: emailDelivery.message,
     expiresAt: expiresAt.toISOString(),
+    emailDelivery,
     ...(!isProd ? { devOtpCode: code } : {}),
   };
 }

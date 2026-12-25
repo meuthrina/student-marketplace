@@ -1127,3 +1127,20 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - `npx vitest run` → `9/9` file lulus, `52/52` tes lulus.
   - `npm run test:crypto` → regresi T1–T2 lulus (`exit code 0`).
   - `npm run build` → Next.js 16.5.1 Turbopack sukses (`33/33` halaman).
+
+## 2026-12-25 15:58–16:35 WIB — Tugas 3 PAW (Langkah P-1 s.d. P-5, Milestone `v0.3`)
+- **Alat / Model:** Gemini (Antigravity IDE)
+- **Tujuan & Ringkasan Prompt:** Menyelesaikan seluruh rangkaian Tugas 3 Pengembangan Aplikasi Web: validasi environment fail-fast, proteksi CSRF Same-Origin, adapter email transaksional/sandbox dengan fallback halus, 5 kondisi UI (`loading.tsx`, `error.tsx`, kosong, galat, sebagian), caching katalog publik `"use cache"` + `cacheTag`, perluasan suite uji Vitest (termasuk `jsdom` & mock `fetch`), suite E2E Playwright dari `studance_test` bersih, Dependabot, audit dependensi, serta sinkronisasi OpenAPI 3.1 dan dokumentasi keamanan.
+- **Bagian Kode / Berkas yang Terdampak:**
+  - **P-1:** `lib/env.ts`, `lib/api/origin.ts`, `lib/eksternal/email.ts`, `lib/dal/{verifikasi,pesanan}.ts`, `app/api/v1/**` (12 file / 14 handler mutasi), `.env.example`.
+  - **P-2:** `lib/api/client-error.ts`, `lib/dal/jasa-cache.ts`, `components/features/{auth/VerifyStudentWizard,dompet/DompetClient,services/ServiceDetailClient,pesanan/PesananWorkspace}.tsx`, `app/{verifikasi-mahasiswa,cari-jasa}/page.tsx`, `app/{cari-jasa,cari-jasa/[id],pesanan,dompet,profil}/{loading,error}.tsx`, `app/api/v1/jasa/{route,[id]/route}.ts`, `app/etalase-saya/actions.ts`.
+  - **P-3:** `package.json`, `vitest.config.mts`, `tests/eksternal/email.test.ts`, `tests/security/env-and-origin.test.ts`, `tests/integration/api-endpoints.test.ts`, `tests/components/{client-error.test.ts,login-form.test.tsx}`.
+  - **P-4:** `package.json`, `.gitignore`, `playwright.config.ts`, `e2e/{global-setup.ts,auth.setup.ts,alur-inti.spec.ts,akses.spec.ts,keamanan.spec.ts}`.
+  - **P-5:** `.github/dependabot.yml`, `docs/bukti/audit-v0.3.txt`, `docs/api/{openapi.yaml,index.html}`, `docs/keamanan.md`, `README.md`, `AI_LOG.md`, `.agents/context/timeline.md`.
+- **Korelasi Mata Kuliah:** PAW (`052355` — env validation, external email integration, 5 UI states, `"use cache"`, Vitest + React Testing Library + Playwright E2E, OpenAPI 3.1), Kriptografi (`052357` — OTP HMAC-SHA256 tidak diekspos di produksi, transparansi registri kunci `Ed25519` di OpenAPI), Keamanan Siber (`052353` — CSRF Same-Origin, anti-IDOR, security headers, anti-XSS, Dependabot A03, audit tanda tangan paket, RFC 9457).
+- **Verifikasi yang Dilakukan (Node `v24.24.0`):**
+  - `npx tsc --noEmit` → `exit code 0` (`0` error).
+  - `npm run test:run` → `14/14` file uji lulus, `85/85` tes lulus.
+  - `npx playwright test` → `12/12` tes lulus (dari reset + seed `studance_test`).
+  - `npx @redocly/cli lint docs/api/openapi.yaml` → valid (`exit code 0`) & rebuild `docs/api/index.html` sukses.
+  - `npm audit --omit=dev --audit-level=high` → `4 high` transitif `prisma` (didokumentasikan di `docs/bukti/audit-v0.3.txt` tanpa `--force`); `npm audit signatures` → `614` paket terverifikasi (`exit code 0`).

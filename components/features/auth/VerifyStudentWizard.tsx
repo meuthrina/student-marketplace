@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
+import { parseProblemMessage } from '@/lib/api/client-error';
 
 export interface VerifyStudentWizardProps {
   initialUser: {
@@ -62,6 +63,11 @@ export function VerifyStudentWizard({ initialUser }: VerifyStudentWizardProps) {
   );
   const [otpCode, setOtpCode] = useState('');
   const [devOtpHint, setDevOtpHint] = useState('');
+  const [emailDelivery, setEmailDelivery] = useState<{
+    sent: boolean;
+    fallback: boolean;
+    message: string;
+  } | null>(null);
 
   // State KTM Manual
   const [campusName, setCampusName] = useState(initialUser.campusName ?? '');
@@ -81,6 +87,7 @@ export function VerifyStudentWizard({ initialUser }: VerifyStudentWizardProps) {
     setError('');
     setSuccessMsg('');
     setDevOtpHint('');
+    setEmailDelivery(null);
 
     const trimmedEmail = campusEmail.trim().toLowerCase();
     if (!trimmedEmail.endsWith('.ac.id')) {
@@ -98,19 +105,36 @@ export function VerifyStudentWizard({ initialUser }: VerifyStudentWizardProps) {
           campusEmail: trimmedEmail,
         }),
       });
-      const data = (await response.json().catch(() => null)) as {
-        message?: string;
-        detail?: string;
-        devOtpCode?: string;
-      } | null;
-
       if (!response.ok) {
-        setError(data?.detail || data?.message || 'Gagal mengirim kode OTP.');
+        const parsedError = await parseProblemMessage(
+          response,
+          'Gagal mengirim kode OTP.'
+        );
+        setError(parsedError.message);
         return;
       }
 
+      const data = (await response.json().catch(() => null)) as {
+        message?: string;
+        devOtpCode?: string;
+        emailDelivery?: {
+          sent: boolean;
+          fallback: boolean;
+          message: string;
+        };
+      } | null;
+
       if (data?.devOtpCode) {
         setDevOtpHint(data.devOtpCode);
+      }
+      if (data?.emailDelivery) {
+        setEmailDelivery(data.emailDelivery);
+      } else {
+        setEmailDelivery({
+          sent: true,
+          fallback: false,
+          message: data?.message || 'Kode OTP 6-digit telah dibuat.',
+        });
       }
       setSuccessMsg(data?.message || 'Kode OTP 6-digit telah dibuat.');
       setOtpStep('VERIFY');
@@ -143,15 +167,18 @@ export function VerifyStudentWizard({ initialUser }: VerifyStudentWizardProps) {
           otpCode: cleanCode,
         }),
       });
-      const data = (await response.json().catch(() => null)) as {
-        message?: string;
-        detail?: string;
-      } | null;
-
       if (!response.ok) {
-        setError(data?.detail || data?.message || 'Kode OTP tidak valid atau kedaluwarsa.');
+        const parsedError = await parseProblemMessage(
+          response,
+          'Kode OTP tidak valid atau kedaluwarsa.'
+        );
+        setError(parsedError.message);
         return;
       }
+
+      const data = (await response.json().catch(() => null)) as {
+        message?: string;
+      } | null;
 
       setStudentStatus('VERIFIED');
       setSuccessMsg(data?.message || 'Verifikasi email kampus berhasil.');
@@ -185,17 +212,12 @@ export function VerifyStudentWizard({ initialUser }: VerifyStudentWizardProps) {
         method: 'POST',
         body: formData,
       });
-      const data = (await response.json().catch(() => null)) as {
-        detail?: string;
-        message?: string;
-      } | null;
-
       if (!response.ok) {
-        setError(
-          data?.detail ||
-            data?.message ||
-            'Gagal mengunggah berkas KTM. Pastikan format .pdf/.png/.jpg.'
+        const parsedError = await parseProblemMessage(
+          response,
+          'Gagal mengunggah berkas KTM. Pastikan format .pdf/.png/.jpg.'
         );
+        setError(parsedError.message);
         return;
       }
 
@@ -326,14 +348,57 @@ export function VerifyStudentWizard({ initialUser }: VerifyStudentWizardProps) {
           </div>
         )}
 
-        {successMsg && (
+        {successMsg && !emailDelivery?.fallback && (
           <div
             role="status"
             aria-live="polite"
             className="p-3.5 rounded-2xl bg-[#E6F7F1] text-[#0F9D6E] text-[12.5px] font-medium flex items-start gap-2"
           >
             <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{successMsg}</span>
+            <span>
+              {emailDelivery?.sent
+                ? `Kode OTP telah dikirim ke email kampus (${campusEmail || '.ac.id'}). ${emailDelivery.message}`
+                : successMsg}
+            </span>
+          </div>
+        )}
+
+        {emailDelivery?.fallback && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="p-3.5 rounded-2xl bg-[#FEF3C7] border border-[#D97706]/25 text-[#92400E] text-[12.5px] space-y-2"
+          >
+            <div className="flex items-start gap-2 font-medium">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                Pengiriman email sedang terkendala atau berjalan pada mode sandbox.{' '}
+                {emailDelivery.message}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2 pl-6">
+              <button
+                type="button"
+                onClick={() => {
+                  setMethod('KTM');
+                  setError('');
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-[#141416] text-[#F7F6F2] text-[12px] font-semibold"
+              >
+                Gunakan Verifikasi KTM
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOtpStep('REQUEST');
+                  setEmailDelivery(null);
+                  setSuccessMsg('');
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-white text-[#92400E] border border-[#D97706]/30 text-[12px] font-semibold"
+              >
+                Coba Kirim Ulang OTP
+              </button>
+            </div>
           </div>
         )}
 

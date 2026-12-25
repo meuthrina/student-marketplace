@@ -46,6 +46,7 @@ paths:
       summary: Daftar katalog jasa mahasiswa (Guest Browsing)
       description: Mengembalikan daftar jasa aktif dengan filter kategori, kata kunci, dan rentang harga IDR.
       tags: [Jasa]
+      security: []
       parameters:
         - name: q
           in: query
@@ -130,6 +131,7 @@ paths:
       operationId: getJasaById
       summary: Detail layanan jasa beserta paket harga
       tags: [Jasa]
+      security: []
       responses:
         "200":
           description: Detail jasa ditemukan.
@@ -238,6 +240,8 @@ paths:
                     format: date-time
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "422":
@@ -254,6 +258,7 @@ paths:
       summary: Daftar proyek terbuka (Umum & Internal Kampus)
       description: Proyek `CAMPUS_ONLY` hanya menampilkan status keterbukaan sesuai domain kampus pengguna.
       tags: [Proyek]
+      security: []
       parameters:
         - name: q
           in: query
@@ -314,6 +319,8 @@ paths:
                 $ref: "#/components/schemas/ProjectSummary"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
         "422":
@@ -328,6 +335,7 @@ paths:
       operationId: getProyekById
       summary: Detail proyek (dan daftar proposal terdekripsi khusus pemilik proyek)
       tags: [Proyek]
+      security: []
       responses:
         "200":
           description: Detail proyek ditemukan.
@@ -743,6 +751,8 @@ paths:
                 $ref: "#/components/schemas/WalletTransactionItem"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
         "422":
@@ -758,7 +768,9 @@ paths:
       operationId: processCampusOtp
       summary: Kirim atau verifikasi kode OTP email kampus .ac.id (HMAC-SHA256)
       description: >
-        Mode `REQUEST` membangkitkan OTP 6-digit via CSPRNG dan menyimpan `HMAC-SHA256` (TTL 15 menit).
+        Mode `REQUEST` membangkitkan OTP 6-digit via CSPRNG, menyimpan `HMAC-SHA256` (TTL 15 menit),
+        serta mengirim OTP melalui adapter email eksternal (`lib/eksternal/email.ts`) dengan metadata
+        status `emailDelivery`. Kode OTP mentah tidak pernah dikembalikan pada mode produksi (`NODE_ENV === "production"`).
         Mode `VERIFY` memvalidasi OTP secara konstan waktu (`timingSafeEqual`, single-use) dan langsung
         mengaktifkan status `VERIFIED` (ADR-02).
       tags: [Verifikasi]
@@ -811,10 +823,23 @@ paths:
                   expiresAt:
                     type: [string, "null"]
                     format: date-time
+                  emailDelivery:
+                    type: object
+                    description: Status pengiriman email eksternal (mode normal atau fallback degradasi halus).
+                    required: [sent, fallback, message]
+                    properties:
+                      sent:
+                        type: boolean
+                      fallback:
+                        type: boolean
+                      message:
+                        type: string
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
         "429":
@@ -874,6 +899,8 @@ paths:
                     format: date-time
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
         "413":
@@ -886,6 +913,47 @@ paths:
   # ==========================================================================
   # 6. VERIFIKASI PORTOFOLIO PUBLIK (K-11, ADR-04)
   # ==========================================================================
+  /portofolio/keys:
+    get:
+      operationId: listPublicSigningKeys
+      summary: Registri kunci publik Ed25519 platform (verifikasi mandiri)
+      description: >
+        Mengembalikan daftar seluruh kunci publik penandatanganan Ed25519 platform beserta
+        sidik jari SHA-256 (`fingerprintSha256`) dan status siklus hidupnya
+        (`ACTIVE`, `DEACTIVATED`, `REVOKED`) untuk audit keaslian bukti portofolio secara terbuka.
+      tags: [Portofolio]
+      security: []
+      responses:
+        "200":
+          description: Registri kunci publik berhasil dimuat.
+          headers:
+            Cache-Control:
+              description: Cache publik 60 detik untuk mengurangi beban kueri.
+              schema:
+                type: string
+                example: public, max-age=60
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [issuer, keys]
+                    properties:
+                      issuer:
+                        type: string
+                        example: Studance Platform
+                      keys:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/PublicSigningKey"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
   /portofolio/verifikasi:
     post:
       operationId: verifyPortfolioProof
@@ -895,6 +963,7 @@ paths:
         lalu memverifikasi tanda tangan digital **Ed25519** terhadap `canonicalPayload` dan
         kecocokan `deliverableSha256` (ADR-04).
       tags: [Portofolio]
+      security: []
       requestBody:
         required: true
         content:
@@ -931,6 +1000,8 @@ paths:
                   signedAt:
                     type: [string, "null"]
                     format: date-time
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "422":
@@ -1338,6 +1409,35 @@ components:
           type: string
           format: date-time
 
+    PublicSigningKey:
+      type: object
+      description: Informasi kunci publik Ed25519 platform (tanpa kunci privat).
+      required: [keyId, status, publicKeyPem, createdAt]
+      properties:
+        keyId:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, DEACTIVATED, REVOKED]
+        publicKeyPem:
+          type: string
+        fingerprintSha256:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        deactivatedAt:
+          type: [string, "null"]
+          format: date-time
+        revokedSince:
+          type: [string, "null"]
+          format: date-time
+        revokedAt:
+          type: [string, "null"]
+          format: date-time
+        revocationReason:
+          type: [string, "null"]
+
     CompletionProofSummary:
       type: object
       required: [id, orderId, keyId, deliverableSha256, signature, signedAt]
@@ -1403,7 +1503,7 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
     Forbidden:
-      description: Hak akses ditolak — RBAC, Anti-IDOR, atau filter Internal Kampus (RFC 9457).
+      description: Hak akses ditolak — RBAC, Anti-IDOR, filter Internal Kampus, atau penolakan CSRF (Origin asing / Sec-Fetch-Site cross-site) (RFC 9457).
       content:
         application/problem+json:
           schema:

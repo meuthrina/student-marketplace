@@ -10,6 +10,7 @@ import {
   AlertCircle,
   CheckCircle2,
 } from 'lucide-react';
+import { parseProblemMessage } from '@/lib/api/client-error';
 
 export interface WalletTxView {
   id: string;
@@ -68,6 +69,16 @@ export function DompetClient({
           destinationNote: destinationNote.trim(),
         }),
       });
+      if (!response.ok) {
+        const parsedError = await parseProblemMessage(
+          response,
+          'Penarikan saldo gagal diproses.'
+        );
+        if (parsedError.fieldErrors) setFieldErrors(parsedError.fieldErrors);
+        setFormError(parsedError.message);
+        return;
+      }
+
       const data = (await response.json().catch(() => null)) as {
         id?: string;
         type?: string;
@@ -76,15 +87,7 @@ export function DompetClient({
         balanceAfterIdr?: number;
         note?: string | null;
         createdAt?: string;
-        detail?: string;
-        errors?: Record<string, string[] | undefined>;
       } | null;
-
-      if (!response.ok) {
-        if (data?.errors) setFieldErrors(data.errors);
-        setFormError(data?.detail || 'Penarikan saldo gagal diproses.');
-        return;
-      }
 
       if (data?.balanceAfterIdr !== undefined) {
         setActiveIdr(data.balanceAfterIdr);
@@ -263,9 +266,15 @@ export function DompetClient({
           <h2 className="text-[17px] font-bold text-[#141416]">Riwayat Mutasi Dompet</h2>
 
           {transactions.length === 0 ? (
-            <p className="text-[13.5px] text-[#52525B] py-6 text-center">
-              Belum ada mutasi tercatat pada buku besar dompetmu.
-            </p>
+            <div className="py-8 text-center space-y-1.5">
+              <p className="text-[14px] font-semibold text-[#141416]">
+                Belum ada mutasi tercatat pada buku besar dompetmu.
+              </p>
+              <p className="text-[12.5px] text-[#52525B]">
+                Mutasi otomatis muncul saat kamu memesan jasa, memasang deposit proyek,
+                menerima pencairan ACC, atau mengajukan withdraw.
+              </p>
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-[13px] min-w-[560px]">

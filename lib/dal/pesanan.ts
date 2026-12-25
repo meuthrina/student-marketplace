@@ -29,6 +29,7 @@ import { validateUploadedFile } from '@/security/runtime/file-validator';
 import { appendAuditLog } from '@/security/runtime/audit-logger';
 import { writePrivateFile } from './storage';
 import { DalError } from './errors';
+import { sendOrderStatusEmail } from '@/lib/eksternal/email';
 
 // Memuat kunci privat Ed25519 platform dari environment variable atau file lokal untuk tanda tangan bukti pesanan
 function loadActiveSigningPrivateKey(): string {
@@ -423,6 +424,29 @@ export async function approveOrderAcc(orderId: string, requestHeaders?: Headers)
     },
     session.userId
   );
+
+  // Kirim notifikasi email status pesanan selesai (ACC) secara best-effort pasca-commit DB
+  try {
+    const participants = await db.user.findMany({
+      where: { id: { in: [order.clientId, order.providerId] } },
+      select: { id: true, email: true },
+    });
+    const statusLabel = 'Selesai (ACC)';
+    const summary = `Pesanan sebesar Rp${order.amountIdr.toLocaleString('id-ID')} telah disetujui klien. Dana escrow dicairkan ke saldo penyedia jasa dan bukti tanda tangan digital Ed25519 telah diterbitkan.`;
+
+    await Promise.allSettled(
+      participants.map((participant) =>
+        sendOrderStatusEmail({
+          to: participant.email,
+          orderId: order.id,
+          statusLabel,
+          summary,
+        })
+      )
+    );
+  } catch {
+    // Kegagalan pengiriman email tidak boleh membatalkan ACC maupun memicu HTTP 500
+  }
 
   return result;
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ClipboardList,
@@ -11,6 +12,7 @@ import {
   Download,
   BadgeCheck,
 } from 'lucide-react';
+import { parseProblemMessage } from '@/lib/api/client-error';
 
 export interface OrderWorkspaceItem {
   id: string;
@@ -95,9 +97,12 @@ export function PesananWorkspace({
         method: 'PATCH',
         body: formData,
       });
-      const data = (await response.json().catch(() => null)) as { detail?: string } | null;
       if (!response.ok) {
-        setError(data?.detail || 'Gagal mengunggah deliverables.');
+        const parsedError = await parseProblemMessage(
+          response,
+          'Gagal mengunggah deliverables.'
+        );
+        setError(parsedError.message);
         return;
       }
 
@@ -118,15 +123,18 @@ export function PesananWorkspace({
       const response = await fetch(`/api/v1/pesanan/${orderId}/acc`, {
         method: 'PATCH',
       });
-      const data = (await response.json().catch(() => null)) as {
-        detail?: string;
-        completionProof?: { keyId?: string };
-      } | null;
-
       if (!response.ok) {
-        setError(data?.detail || 'Gagal menyetujui pesanan.');
+        const parsedError = await parseProblemMessage(
+          response,
+          'Gagal menyetujui pesanan.'
+        );
+        setError(parsedError.message);
         return;
       }
+
+      const data = (await response.json().catch(() => null)) as {
+        completionProof?: { keyId?: string };
+      } | null;
 
       setSuccess(
         `Pesanan disetujui (ACC)! Saldo dicairkan dan bukti portofolio Ed25519 diterbitkan (${data?.completionProof?.keyId ?? 'aktif'}).`
@@ -156,10 +164,12 @@ export function PesananWorkspace({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reason: disputeReason.trim() }),
       });
-      const data = (await response.json().catch(() => null)) as { detail?: string } | null;
-
       if (!response.ok) {
-        setError(data?.detail || 'Gagal mengajukan tiket komplain.');
+        const parsedError = await parseProblemMessage(
+          response,
+          'Gagal mengajukan tiket komplain.'
+        );
+        setError(parsedError.message);
         return;
       }
 
@@ -248,11 +258,24 @@ export function PesananWorkspace({
       )}
 
       {activeList.length === 0 ? (
-        <div className="neu-surface rounded-[28px] p-10 text-center space-y-2">
+        <div className="neu-surface rounded-[28px] p-10 text-center space-y-3">
           <ClipboardList className="w-8 h-8 text-[#78716C] mx-auto" />
           <p className="font-semibold text-[#141416]">
             Belum ada pesanan pada tab {tab === 'CLIENT' ? 'Klien' : 'Penyedia Jasa'}.
           </p>
+          <p className="text-[13px] text-[#52525B] max-w-md mx-auto">
+            {tab === 'CLIENT'
+              ? 'Jelajahi katalog jasa mahasiswa terverifikasi atau posting kebutuhan proyek untuk memulai pesanan dengan Proteksi Dana.'
+              : 'Lengkapi layanan di etalase jasa atau kirim proposal pada papan proyek agar pesanan masuk tampil di sini.'}
+          </p>
+          <div className="pt-1">
+            <Link
+              href={tab === 'CLIENT' ? '/cari-jasa' : '/etalase-saya'}
+              className="inline-flex px-5 py-2.5 rounded-full bg-[#141416] text-[#F7F6F2] text-[13px] font-semibold"
+            >
+              {tab === 'CLIENT' ? 'Cari Jasa Sekarang' : 'Buka Etalase Saya'}
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="space-y-4">

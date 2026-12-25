@@ -12,6 +12,7 @@ import {
   AlertCircle,
   MessageSquare,
 } from 'lucide-react';
+import { parseProblemMessage } from '@/lib/api/client-error';
 
 export interface ServicePackageDetail {
   id: string;
@@ -87,13 +88,12 @@ export function ServiceDetailClient({
           requestScopeText: requestScopeText.trim(),
         }),
       });
-      const data = (await response.json().catch(() => null)) as {
-        detail?: string;
-        threadId?: string;
-      } | null;
-
       if (!response.ok) {
-        setError(data?.detail || 'Gagal mengirim Request Scope.');
+        const parsedError = await parseProblemMessage(
+          response,
+          'Gagal mengirim Request Scope.'
+        );
+        setError(parsedError.message);
         return;
       }
 
@@ -129,13 +129,12 @@ export function ServiceDetailClient({
           servicePackageId: selectedPkg.id,
         }),
       });
-      const data = (await response.json().catch(() => null)) as {
-        detail?: string;
-        id?: string;
-      } | null;
-
       if (!response.ok) {
-        setError(data?.detail || 'Gagal melakukan checkout pesanan.');
+        const parsedError = await parseProblemMessage(
+          response,
+          'Gagal melakukan checkout pesanan.'
+        );
+        setError(parsedError.message);
         return;
       }
 

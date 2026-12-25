@@ -9,9 +9,14 @@ import { NextRequest } from 'next/server';
 import { verifyPortfolioProof } from '@/lib/dal/portofolio';
 import { mapErrorToProblem } from '@/lib/dal/errors';
 import { bacaJson } from '@/lib/api/problem';
+import { validateSameOrigin } from '@/lib/api/origin';
 
 // Handler POST /api/v1/portofolio/verifikasi: memeriksa keaslian bukti portofolio secara terbuka
 export async function POST(request: NextRequest) {
+  // Validasi proteksi CSRF (Same-Origin) sebelum memproses mutasi
+  const originError = validateSameOrigin(request);
+  if (originError) return originError;
+
   try {
     // 1. Parse body JSON secara aman (otomatis return 400 Bad Request jika JSON tidak valid)
     const parsed = await bacaJson(request);

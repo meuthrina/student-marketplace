@@ -6,9 +6,11 @@
  */
 
 import { NextRequest } from 'next/server';
+import { revalidateTag } from 'next/cache';
 import { createService, listServices } from '@/lib/dal/jasa';
 import { mapErrorToProblem } from '@/lib/dal/errors';
 import { bacaJson, problemTooManyRequests } from '@/lib/api/problem';
+import { validateSameOrigin } from '@/lib/api/origin';
 import {
   checkRateLimit,
   getClientIp,
@@ -52,6 +54,10 @@ export async function GET(request: NextRequest) {
 
 // Handler POST /api/v1/jasa: membuat layanan jasa baru (khusus Mahasiswa Aktif Terverifikasi)
 export async function POST(request: NextRequest) {
+  // Validasi proteksi CSRF (Same-Origin) sebelum memproses mutasi
+  const originError = validateSameOrigin(request);
+  if (originError) return originError;
+
   try {
     // 1. Parse body JSON secara aman (otomatis return 400 Bad Request jika JSON tidak valid)
     const parsed = await bacaJson(request);
@@ -62,6 +68,12 @@ export async function POST(request: NextRequest) {
       parsed.data as Parameters<typeof createService>[0],
       request.headers
     );
+    // Invalidasi cache katalog jasa publik secara aman agar listing baru segera tampil
+    try {
+      revalidateTag('katalog-jasa', 'max');
+    } catch {
+      // Abaikan jika dipanggil di luar konteks request Next.js (mis. Vitest)
+    }
     return Response.json(service, { status: 201 });
   } catch (error) {
     // Konversi error otorisasi (401/403), validasi (422), atau server (500) ke RFC 9457

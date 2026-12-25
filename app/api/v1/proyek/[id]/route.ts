@@ -10,6 +10,7 @@ import { NextRequest } from 'next/server';
 import { cancelProject, getProjectById, updateProject } from '@/lib/dal/proyek';
 import { mapErrorToProblem } from '@/lib/dal/errors';
 import { bacaJson } from '@/lib/api/problem';
+import { validateSameOrigin } from '@/lib/api/origin';
 
 // Tipe konteks parameter dinamis Next.js App Router (id = ID proyek)
 type RouteContext = { params: Promise<{ id: string }> };
@@ -28,6 +29,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
 // Handler PATCH /api/v1/proyek/:id: memperbarui judul, deskripsi, atau tenggat proyek (status OPEN)
 export async function PATCH(request: NextRequest, context: RouteContext) {
+  // Validasi proteksi CSRF (Same-Origin) sebelum memproses mutasi
+  const originError = validateSameOrigin(request);
+  if (originError) return originError;
+
   const { id } = await context.params;
   try {
     // Parse body JSON secara aman (kembalikan 400 Bad Request jika JSON tidak valid)
@@ -47,6 +52,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
 // Handler DELETE /api/v1/proyek/:id: membatalkan proyek dan mengembalikan deposit escrow ke saldo refund klien
 export async function DELETE(request: NextRequest, context: RouteContext) {
+  // Validasi proteksi CSRF (Same-Origin) sebelum memproses mutasi
+  const originError = validateSameOrigin(request);
+  if (originError) return originError;
+
   const { id } = await context.params;
   try {
     await cancelProject(id, request.headers);

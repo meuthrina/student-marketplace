@@ -9,9 +9,14 @@ import { NextRequest } from 'next/server';
 import { submitKtmVerification } from '@/lib/dal/verifikasi';
 import { mapErrorToProblem } from '@/lib/dal/errors';
 import { problemBadRequest, problemUnprocessable } from '@/lib/api/problem';
+import { validateSameOrigin } from '@/lib/api/origin';
 
 // Handler POST /api/v1/verifikasi/ktm: menerima unggahan berkas KTM & metadata akademik mahasiswa
 export async function POST(request: NextRequest) {
+  // Validasi proteksi CSRF (Same-Origin) sebelum memproses mutasi
+  const originError = validateSameOrigin(request);
+  if (originError) return originError;
+
   const instance = '/api/v1/verifikasi/ktm';
 
   try {
