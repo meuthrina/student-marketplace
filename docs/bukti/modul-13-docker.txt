@@ -1,0 +1,82 @@
+=== 1. DOCKER IMAGE & KEBERSIHAN LAYER ===
+$ docker image ls studance
+IMAGE           ID             DISK USAGE   CONTENT SIZE   EXTRA
+studance:v0.3   f7bd82626f79        364MB         95.6MB        
+
+$ docker history --no-trunc studance:v0.3 | grep -iE "secret|password" || echo "CLEAN: tidak ada secret/password di layer image runner"
+CLEAN: tidak ada secret/password di layer image runner
+
+$ docker run --rm --entrypoint id studance:v0.3
+uid=1001(nextjs) gid=65533(nogroup) groups=65533(nogroup),65533(nogroup)
+
+=== 2. STATUS COMPOSE & LOG MIGRATE ===
+$ docker compose -p studance-m13 ps -a
+NAME                     IMAGE                  COMMAND                  SERVICE   CREATED              STATUS                          PORTS
+studance-m13-app-1       studance-m13-app       "docker-entrypoint.s…"   app       About a minute ago   Up 42 seconds (healthy)         3000/tcp
+studance-m13-db-1        postgres:17-alpine     "docker-entrypoint.s…"   db        About a minute ago   Up 35 seconds (healthy)         5432/tcp
+studance-m13-migrate-1   studance-m13-migrate   "docker-entrypoint.s…"   migrate   About a minute ago   Exited (0) About a minute ago   
+studance-m13-proxy-1     caddy:2.9-alpine       "caddy run --config …"   proxy     About a minute ago   Up 42 seconds                   0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+
+$ docker compose -p studance-m13 logs migrate
+migrate-1  | Loaded Prisma config from prisma.config.ts.
+migrate-1  | 
+migrate-1  | Prisma schema loaded from prisma/schema.prisma.
+migrate-1  | Datasource "db": PostgreSQL database "studance_db", schema "public" at "db:5432"
+migrate-1  | 
+migrate-1  | 2 migrations found in prisma/migrations
+migrate-1  | 
+migrate-1  | Applying migration `20261224155549_init_studance_v2`
+migrate-1  | Applying migration `20261225072736_add_signing_key_lifecycle`
+migrate-1  | 
+migrate-1  | The following migration(s) have been applied:
+migrate-1  | 
+migrate-1  | migrations/
+migrate-1  |   └─ 20261224155549_init_studance_v2/
+migrate-1  |     └─ migration.sql
+migrate-1  |   └─ 20261225072736_add_signing_key_lifecycle/
+migrate-1  |     └─ migration.sql
+migrate-1  | 
+migrate-1  | All migrations have been successfully applied.
+
+=== 3. UJI ENDPOINT /api/health (200 SAAT DB HIDUP & 503 SAAT DB MATI) ===
+$ curl -sS -i --resolve studance.test:443:127.0.0.1 --cacert /tmp/caddy-root-m13.crt https://studance.test/api/health
+HTTP/2 200 
+alt-svc: h3=":443"; ma=2592000
+cache-control: no-store
+content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+content-type: application/json
+date: Fri, 25 Dec 2026 16:52:47 GMT
+permissions-policy: camera=(), microphone=(), geolocation=()
+referrer-policy: strict-origin-when-cross-origin
+server: Caddy
+strict-transport-security: max-age=31536000; includeSubDomains
+vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding
+x-content-type-options: nosniff
+
+{"status":"ok","waktu":"2026-12-25T16:52:47.035Z"}
+
+$ docker compose -p studance-m13 stop db
+
+$ curl -sS -i --resolve studance.test:443:127.0.0.1 --cacert /tmp/caddy-root-m13.crt https://studance.test/api/health
+HTTP/2 503 
+alt-svc: h3=":443"; ma=2592000
+cache-control: no-store
+content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+content-type: application/json
+date: Fri, 25 Dec 2026 16:52:48 GMT
+permissions-policy: camera=(), microphone=(), geolocation=()
+referrer-policy: strict-origin-when-cross-origin
+server: Caddy
+strict-transport-security: max-age=31536000; includeSubDomains
+vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding
+x-content-type-options: nosniff
+
+{"status":"gagal","komponen":"database"}
+
+$ docker compose -p studance-m13 start db
+$ docker compose -p studance-m13 ps -a
+NAME                     IMAGE                  COMMAND                  SERVICE   CREATED              STATUS                          PORTS
+studance-m13-app-1       studance-m13-app       "docker-entrypoint.s…"   app       About a minute ago   Up 52 seconds (healthy)         3000/tcp
+studance-m13-db-1        postgres:17-alpine     "docker-entrypoint.s…"   db        About a minute ago   Up 7 seconds (healthy)          5432/tcp
+studance-m13-migrate-1   studance-m13-migrate   "docker-entrypoint.s…"   migrate   About a minute ago   Exited (0) About a minute ago   
+studance-m13-proxy-1     caddy:2.9-alpine       "caddy run --config …"   proxy     About a minute ago   Up 52 seconds                   0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp

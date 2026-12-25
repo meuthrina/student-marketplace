@@ -1,0 +1,98 @@
+# File .github/workflows/ci.yml mendefinisikan pipeline Continuous Integration (CI)
+# otomatis untuk Studance (lint, typecheck, migrasi Prisma, unit & integrasi Vitest,
+# build Next.js, serta pengujian E2E Playwright pada PostgreSQL 17).
+# Acuan: docs/arsitektur.md dan docs/keamanan.md
+
+name: CI Studance
+
+# Jalankan pipeline setiap kali ada push ke branch main maupun pada setiap pull request
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+# Prinsip least privilege: token GitHub Actions hanya diberi hak baca repositori
+permissions:
+  contents: read
+
+jobs:
+  # Job tunggal pengujian menyeluruh aplikasi di lingkungan Ubuntu dengan PostgreSQL 17
+  uji:
+    name: Lint, Typecheck, Uji, Build & E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # Layanan database PostgreSQL 17 terisolasi untuk migrasi, tes integrasi, dan E2E
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: uji
+          POSTGRES_DB: studance_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d studance_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    # Variabel lingkungan pengujian tingkat job (hanya data/secret uji, tanpa kredensial produksi)
+    env:
+      DATABASE_URL: postgresql://postgres:uji@localhost:5432/studance_test
+      BETTER_AUTH_SECRET: ${{ secrets.AUTH_SECRET_CI || 'studance-ci-fallback-secret-minimal-32-chars' }}
+      BETTER_AUTH_URL: http://127.0.0.1:3000
+      STUDANCE_MASTER_KEY: ${{ secrets.STUDANCE_MASTER_KEY_CI || '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' }}
+      SANDI_UJI: ${{ secrets.SANDI_UJI }}
+      EMAIL_PROVIDER: disabled
+
+    steps:
+      # 1. Ambil kode sumber repositori
+      - name: Checkout repositori
+        uses: actions/checkout@v4
+
+      # 2. Siapkan Node.js 24 LTS dengan cache npm
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # 3. Pasang seluruh dependensi secara deterministik dari package-lock.json
+      - name: Pasang dependensi
+        run: npm ci
+
+      # 4. Jalankan pemeriksaan lint dan validasi tipe TypeScript
+      - name: Lint dan Typecheck
+        run: npm run lint && npm run typecheck
+
+      # 5. Terapkan seluruh migrasi skema Prisma ke database uji
+      - name: Migrasi database uji
+        run: npx prisma migrate deploy
+
+      # 6. Jalankan pengujian unit dan integrasi Vitest
+      - name: Jalankan tes unit dan integrasi
+        run: npm run test:run
+
+      # 7. Bangun bundel produksi Next.js
+      - name: Build aplikasi Next.js
+        run: npm run build
+
+      # 8. Pasang browser Chromium untuk pengujian End-to-End Playwright
+      - name: Pasang Chromium Playwright
+        run: npx playwright install --with-deps chromium
+
+      # 9. Jalankan skenario pengujian E2E Playwright
+      - name: Jalankan tes E2E Playwright
+        run: npm run test:e2e
+
+      # 10. Unggah artefak laporan HTML Playwright meskipun ada kegagalan untuk debugging
+      - name: Unggah laporan Playwright
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: laporan-playwright
+          path: playwright-report/
+          retention-days: 7

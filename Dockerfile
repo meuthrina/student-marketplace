@@ -1,3 +1,7 @@
+# File Dockerfile mendefinisikan multi-stage container image produksi Studance berbasis
+# Node.js 24 Alpine dengan runtime non-root (least privilege) dan output standalone.
+# Acuan: docs/arsitektur.md dan security/hardening-notes.md
+
 # Stage 1: Dependencies installation (Node.js 24 LTS)
 FROM node:24-alpine AS deps
 WORKDIR /app
@@ -13,7 +17,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 # Nilai placeholder hanya dipakai saat build-time Next.js (tidak terbawa ke stage runner produksi)
-RUN DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" npm run build
+# Aktifkan BUILD_STANDALONE=1 khusus pada stage builder untuk menghasilkan .next/standalone
+RUN BUILD_STANDALONE=1 DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" npm run build
 
 # Stage 3: Production runner (Non-root least privilege)
 FROM node:24-alpine AS runner
