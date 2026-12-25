@@ -7,23 +7,37 @@
 
 // Memastikan seluruh operasi administratif, mutasi ledger, dan audit hanya berjalan di server
 import 'server-only';
+import { randomBytes } from 'node:crypto';
 import { db } from '@/lib/db';
 import { requireRole } from '@/lib/auth/guards';
 import {
   resolveDisputeSchema,
   reviewKtmSchema,
+  revokeSigningKeySchema,
+  rotateSigningKeySchema,
   takedownListingSchema,
   type ResolveDisputeInput,
   type ReviewKtmInput,
+  type RevokeSigningKeyInput,
+  type RotateSigningKeyInput,
   type TakedownListingInput,
 } from '@/lib/validations/admin';
 import { refundOrderOnDispute, releaseOrderOnAcc } from '@/lib/ledger';
+import {
+  computePublicKeyFingerprint,
+  generateManagedEd25519KeyPair,
+} from '@/lib/crypto/key-lifecycle';
 import { appendAuditLog } from '@/security/runtime/audit-logger';
 import { DalError } from './errors';
 
 // Mencatat setiap keputusan strategis Admin ke dalam audit log berantai (audit.jsonl)
 function safeAdminAudit(
-  event: 'ktm.reviewed' | 'dispute.resolved' | 'moderation.action',
+  event:
+    | 'ktm.reviewed'
+    | 'dispute.resolved'
+    | 'moderation.action'
+    | 'crypto.key_rotated'
+    | 'crypto.key_revoked',
   metadata: Record<string, string | number | boolean | null>,
   actorId: string
 ) {
@@ -243,5 +257,173 @@ export async function takedownListing(
     { listingType: 'PROJECT', listingId: input.listingId, action: 'TAKEDOWN' },
     admin.userId
   );
+  return updated;
+}
+
+// ============================================================================
+// MANAJEMEN SIKLUS HIDUP KUNCI ED25519 (TUGAS 3 KRIPTOGRAFI)
+// ============================================================================
+
+// Mengambil daftar metadata publik seluruh kunci Ed25519 dari terbaru (tanpa kunci privat)
+export async function listSigningKeys(requestHeaders?: Headers) {
+  await requireRole('ADMIN', requestHeaders);
+
+  const records = await db.signingKeyRecord.findMany({
+    orderBy: { createdAt: 'desc' },
+    select: {
+      keyId: true,
+      status: true,
+      fingerprintSha256: true,
+      publicKeyPem: true,
+      isActive: true,
+      isRevoked: true,
+      createdAt: true,
+      deactivatedAt: true,
+      revokedSince: true,
+      revokedAt: true,
+      revocationReason: true,
+      revokedReason: true,
+    },
+  });
+
+  return records.map((r) => ({
+    keyId: r.keyId,
+    status: r.isRevoked ? 'REVOKED' : r.status,
+    fingerprintSha256:
+      r.fingerprintSha256 || computePublicKeyFingerprint(r.publicKeyPem),
+    publicKeyPem: r.publicKeyPem,
+    isActive: r.isActive,
+    isRevoked: r.isRevoked,
+    createdAt: r.createdAt,
+    deactivatedAt: r.deactivatedAt,
+    revokedSince: r.revokedSince,
+    revokedAt: r.revokedAt,
+    revocationReason: r.revocationReason ?? r.revokedReason ?? null,
+  }));
+}
+
+// Merotasi kunci Ed25519: menonaktifkan kunci ACTIVE lama menjadi DEACTIVATED dan mengaktifkan kunci baru
+export async function rotateSigningKey(
+  requestHeaders?: Headers,
+  rawInput?: RotateSigningKeyInput
+) {
+  const admin = await requireRole('ADMIN', requestHeaders);
+  const input = rotateSigningKeySchema.parse(rawInput ?? {});
+
+  const now = new Date();
+  const stamp = now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 14);
+  const suffix = randomBytes(3).toString('hex');
+  const newKid = `studance-ed25519-${stamp}-${suffix}`;
+
+  const generated = generateManagedEd25519KeyPair(newKid);
+
+  const result = await db.$transaction(async (tx) => {
+    const deactivated = await tx.signingKeyRecord.updateMany({
+      where: { status: 'ACTIVE' },
+      data: {
+        status: 'DEACTIVATED',
+        isActive: false,
+        deactivatedAt: now,
+      },
+    });
+
+    const created = await tx.signingKeyRecord.create({
+      data: {
+        keyId: generated.kid,
+        publicKeyPem: generated.publicKeyPem,
+        status: 'ACTIVE',
+        fingerprintSha256: generated.fingerprintSha256,
+        isActive: true,
+        isRevoked: false,
+      },
+      select: {
+        keyId: true,
+        status: true,
+        fingerprintSha256: true,
+        publicKeyPem: true,
+        isActive: true,
+        isRevoked: true,
+        createdAt: true,
+        deactivatedAt: true,
+        revokedSince: true,
+        revokedAt: true,
+        revocationReason: true,
+      },
+    });
+
+    return { created, deactivatedCount: deactivated.count };
+  });
+
+  safeAdminAudit(
+    'crypto.key_rotated',
+    {
+      newKid: result.created.keyId,
+      fingerprintSha256: result.created.fingerprintSha256,
+      deactivatedCount: result.deactivatedCount,
+      reason: input.reason ?? null,
+    },
+    admin.userId
+  );
+
+  return result.created;
+}
+
+// Mencabut kunci Ed25519 secara darurat (REVOKED) disertai waktu dugaan kebocoran (revokedSince)
+export async function revokeSigningKey(
+  requestHeaders: Headers | undefined,
+  rawInput: RevokeSigningKeyInput
+) {
+  const admin = await requireRole('ADMIN', requestHeaders);
+  const input = revokeSigningKeySchema.parse(rawInput);
+
+  const existing = await db.signingKeyRecord.findUnique({
+    where: { keyId: input.kid },
+  });
+  if (!existing) {
+    throw new DalError(404, 'SIGNING_KEY_NOT_FOUND', 'Kunci penandatanganan tidak ditemukan.');
+  }
+  if (existing.status === 'REVOKED' || existing.isRevoked) {
+    throw new DalError(409, 'KEY_ALREADY_REVOKED', 'Kunci ini sudah berada dalam status REVOKED.');
+  }
+
+  const now = new Date();
+  const revokedSinceDate = new Date(input.revokedSince);
+
+  const updated = await db.signingKeyRecord.update({
+    where: { keyId: input.kid },
+    data: {
+      status: 'REVOKED',
+      isActive: false,
+      isRevoked: true,
+      revokedAt: now,
+      revokedSince: revokedSinceDate,
+      revocationReason: input.reason,
+      revokedReason: input.reason,
+    },
+    select: {
+      keyId: true,
+      status: true,
+      fingerprintSha256: true,
+      publicKeyPem: true,
+      isActive: true,
+      isRevoked: true,
+      createdAt: true,
+      deactivatedAt: true,
+      revokedSince: true,
+      revokedAt: true,
+      revocationReason: true,
+    },
+  });
+
+  safeAdminAudit(
+    'crypto.key_revoked',
+    {
+      kid: updated.keyId,
+      revokedSince: revokedSinceDate.toISOString(),
+      reason: input.reason,
+    },
+    admin.userId
+  );
+
   return updated;
 }

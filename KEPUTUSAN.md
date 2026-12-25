@@ -153,3 +153,56 @@ Seluruh modul kriptografi wajib diuji secara otomatis dengan prinsip **_fail-clo
 2. **Kepercayaan pada Platform (_Platform-Signed Attestation_):** Tanda tangan `Ed25519` membuktikan bahwa _platform Studance_ mengesahkan penyelesaian transaksi pada waktu tersebut, bukan tanda tangan kunci privat individual milik klien/mahasiswa. Bila kunci privat server bocor sebelum dicabut, penyerang dapat memalsukan bukti baru hingga kunci dimasukkan ke `revokedKeyIds`.
 3. **Keterbatasan Enkripsi _At-Rest_ Foto KTM & Proposal:** Selama proses dekripsi berlangsung di memori server (`TB2`), kompromi penuh terhadap _runtime_ kontainer tetap berisiko mengekspos data aktif di RAM; karena itu kriptografi ini wajib berjalan berdampingan dengan pengerasan kontainer _non-root_ dan kontrol RBAC (`R-05`).
 4. **Data `/chat` Tanpa Enkripsi Aplikasi (`ADR-06`):** Jika terjadi kompromi penuh pada basis data `DS1`, teks pesan `/chat` dapat terbaca oleh penyerang. Risiko ini dimitigasi oleh isolasi jaringan internal database (`R-01`) dan proteksi akses server.
+
+---
+
+## 6. Keputusan Desain Tugas 3 Bagian B — ADR-07: Manajemen Siklus Hidup Kunci Ed25519 & Transparansi Kunci Publik Portofolio
+
+### 1. Pertanyaan
+
+Bagaimana platform Studance dapat merotasi kunci penandatanganan `Ed25519` secara rutin dan menangani insiden kebocoran kunci darurat tanpa merusak validitas bukti portofolio historis milik mahasiswa, sekaligus memudahkan perekrut memverifikasi keaslian kunci publik platform?
+
+### 2. Konteks
+
+Pada Studance v2 (`crypto-v0.3`), setiap pesanan yang disetujui klien (**ACC/Approve**) menghasilkan `CompletionProof` bertanda tangan `Ed25519` (*Platform-Signed Attestation*). Peran terkait mencakup **Perekrut/Klien** (verifikator publik melalui `PortfolioVerifyModal` dan `GET /api/v1/portofolio/keys`), **Mahasiswa Terverifikasi** (pemilik portofolio jangka panjang), serta **Admin Studance** (operator rotasi dan pencabutan kunci melalui `/admin`). Batasan MVP melarang ketergantungan pada CA berbayar atau HSM eksternal.
+
+### 3. Kriteria (Berbobot)
+
+1. **Integritas Audit Portofolio Lama (`30%`):** Bukti yang terbit sah sebelum rotasi rutin atau sebelum insiden kebocoran tidak boleh otomatis menjadi tidak sah.
+2. **Respons Kebocoran Kunci (`25%`):** Admin harus mampu mencabut kunci secepat mungkin dengan batas waktu dugaan kompromi (`revokedSince`) berbasis jam server (*fail-closed*).
+3. **Kemudahan Verifikasi Pihak Ketiga (`20%`):** Perekrut dapat memeriksa status kunci dan sidik jari SHA-256 kunci publik tanpa akun login maupun alat khusus.
+4. **Kesederhanaan Operasional (`15%`):** Dapat dijalankan di satu repositori Next.js + PostgreSQL tanpa layanan PKI terpisah.
+5. **Jalur ke Skala (`10%`):** Mudah berevolusi bila kelak penerbit bukti meluas ke banyak kampus/institusi.
+
+### 4. Alternatif & Matriks Evaluasi Berbobot
+
+- **Alternatif A — Timpa Kunci / Flag `isRevoked` Tunggal:** Menyimpan satu boolean `isRevoked` tanpa membedakan `DEACTIVATED` vs `REVOKED` dan tanpa `revokedSince`.
+- **Alternatif B (Dipilih) — Registri Berversi di PostgreSQL + Registri JSON Publik:** Menyimpan status `ACTIVE` / `DEACTIVATED` / `REVOKED`, `fingerprintSha256`, `deactivatedAt`, dan `revokedSince` di tabel `SigningKeyRecord`, dilengkapi endpoint publik `GET /api/v1/portofolio/keys` (*rate-limited*).
+- **Alternatif C — Infrastruktur Mini-CA & Sertifikat X.509 Internal:** Membangun Root/Intermediate CA internal, penerbitan CSR, sertifikat X.509, dan CRL/OCSP (*materi Minggu 12*).
+
+| Kriteria | Bobot | Alternatif A (Flag Tunggal) | **Alternatif B (Registri Berversi — Dipilih)** | Alternatif C (Mini-CA X.509) |
+| :--- | :---: | :---: | :---: | :---: |
+| Integritas Audit Portofolio Lama | 30% | 1 / 5 (0,30) | **5 / 5 (1,50)** | 5 / 5 (1,50) |
+| Respons Kebocoran Kunci | 25% | 2 / 5 (0,50) | **5 / 5 (1,25)** | 5 / 5 (1,25) |
+| Kemudahan Verifikasi Pihak Ketiga | 20% | 2 / 5 (0,40) | **4 / 5 (0,80)** | 3 / 5 (0,60) |
+| Kesederhanaan Operasional | 15% | 5 / 5 (0,75) | **4 / 5 (0,60)** | 1 / 5 (0,15) |
+| Jalur ke Skala | 10% | 1 / 5 (0,10) | **3 / 5 (0,30)** | 5 / 5 (0,50) |
+| **Total Skor Berbobot** | **100%** | **2,05** | **4,45** | **4,00** |
+
+### 5. Keputusan & Pemicu Tinjau Ulang
+
+Memilih **Alternatif B (Registri Berversi + `GET /api/v1/portofolio/keys`)** karena memperoleh skor tertinggi (`4,45/5,00`), langsung menjawab kebutuhan rotasi rutin (`DEACTIVATED`) dan forensik kebocoran berbasis jam server (`revokedSince`), serta tidak menambah beban operasional layanan CA terpisah pada fase MVP.
+
+**Pemicu Tinjau Ulang ke Alternatif C (X.509 / CA):** Evaluasi ulang wajib dilakukan apabila Studance membuka penerbitan tanda tangan digital ke **multi-kampus atau banyak penerbit independen** sehingga satu registri tunggal milik platform tidak lagi memadai sebagai akar kepercayaan (*trust anchor*).
+
+### 6. Konsekuensi (Risiko Baru & Batas TLS)
+
+- **Risiko Penyimpanan Kunci Privat:** File `security/keys/<kid>.pem` (`0o600`) di server aplikasi tetap berisiko jika host OS dikompromikan penuh. Mitigasi lanjutan pada `v1.0` adalah memindahkan kunci penandatanganan ke KMS/HSM.
+- **Proteksi Akses Admin ke Registri:** Operasi rotasi dan pencabutan kunci menjadi target berisiko tinggi (sehingga wajib dikunci `requireRole('ADMIN')`, dicatat ke audit log berantai `crypto.key_rotated` / `crypto.key_revoked`, dan divalidasi dengan Zod `.strict()`).
+- **Batas Perlindungan TLS 1.3:** **TLS 1.3 hanya melindungi kanal transport (*in-transit*)** antara klien/server saat halaman atau API diakses, **bukan bukti nirsangkal portofolio setelah data tersimpan (*at-rest*/luring)**. Karena itu tanda tangan `Ed25519` dan registri publik kunci tetap esensial agar keaslian bukti dapat diverifikasi ulang di masa depan bahkan setelah sesi TLS berakhir.
+
+### 7. Bukti
+
+- `tests/crypto/key-lifecycle.test.ts` — **`4/4` lulus** (vektor resmi RFC 8032 §7.1 TEST 1, pembangkitan & fingerprint SHA-256 kanonis, penolakan *path traversal*, matriks 5 status `evaluateProofAuditStatus`).
+- `tests/integration/key-lifecycle-admin.test.ts` — **`6/6` lulus** (`B-POS-01` rotasi, `B-POS-02` `revokedSince`, `B-POS-03` registri publik tanpa `PRIVATE KEY`, `B-NEG-01` RBAC `403`, `B-NEG-02` `404`/`409`, `B-NEG-03` tanda tangan palsu → `RUSAK`).
+- `tests/integration/pesanan-ed25519.test.ts` — **`5/5` lulus** (`ORD-POS-01` dan `ED25519-NEG-01..04`).

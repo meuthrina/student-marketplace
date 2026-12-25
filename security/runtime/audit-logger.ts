@@ -39,6 +39,8 @@ export type AuditEventType =
   | 'crypto.signature_issued'
   | 'crypto.signature_verified'
   | 'crypto.signature_rejected'
+  | 'crypto.key_rotated'
+  | 'crypto.key_revoked'
   | 'moderation.action';
 
 export type AuditMetadataValue = string | number | boolean | null;

@@ -10,6 +10,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client';
 import { hashPassword } from '../lib/auth/password';
 import { generateEd25519KeyPair } from '../lib/crypto/signature';
+import { computePublicKeyFingerprint } from '../lib/crypto/key-lifecycle';
 
 // Ambil URL database dari .env dan inisialisasi PrismaClient secara mandiri (di luar Next.js)
 const connectionString = process.env.DATABASE_URL;
@@ -418,8 +419,22 @@ async function main() {
       data: {
         keyId: SEED_IDS.signingKeyId,
         publicKeyPem: devKeyPair.publicKeyPem,
+        status: 'ACTIVE',
+        fingerprintSha256: computePublicKeyFingerprint(devKeyPair.publicKeyPem),
         isActive: true,
         isRevoked: false,
+      },
+    });
+  } else if (!existingKey.fingerprintSha256) {
+    await prisma.signingKeyRecord.update({
+      where: { keyId: existingKey.keyId },
+      data: {
+        status: existingKey.isRevoked
+          ? 'REVOKED'
+          : existingKey.isActive
+            ? 'ACTIVE'
+            : 'DEACTIVATED',
+        fingerprintSha256: computePublicKeyFingerprint(existingKey.publicKeyPem),
       },
     });
   }

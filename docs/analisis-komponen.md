@@ -1,145 +1,129 @@
-# Dokumentasi Analisis Komponen & Arsitektur Next.js 16 App Router
+# Analisis Komponen & Arsitektur App Router — Studance v2
 
-**Nama Produk:** Studance — Student Freelance Marketplace Platform  
-**Institusi:** Universitas Pertamina  
-**Mata Kuliah:** Pengembangan Aplikasi Web (PAW — Minggu 4 / v0.2 Step 1)  
-**Kerangka Kerja:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS  
+**Produk:** Studance — Dual-Mechanism Student Marketplace  
+**Framework:** Next.js `16.5.1` (App Router + Turbopack), React `19.3`, TypeScript `5` (strict)  
+**Mata Kuliah:** Pengembangan Aplikasi Web (`052355`) | Terintegrasi dengan Kriptografi (`052357`) & Keamanan Komputasi dan Siber (`052353`)  
+**Acuan:** `docs/kebutuhan.md`, `docs/arsitektur.md`, `KEPUTUSAN.md`, dan `docs/api/openapi.yaml`
 
 ---
 
-## 1. Hirarki Struktur Rute Proyek Studance
+## 1. Hierarki Aktual Folder `app/` (Rute Kanonikal Bahasa Indonesia)
 
-Next.js 16 App Router menerapkan *file-based routing* berbasis folder di dalam direktori `app/`. Setiap folder merepresentasikan segmen URL, dan berkas `page.tsx` mendefinisikan titik masuk antarmuka yang dapat diakses publik.
+Seluruh halaman dan endpoint berada di `app/` (tanpa Pages Router) dengan pola **Server-First + Client Islands**:
 
 ```text
 app/
-├── layout.tsx                               # Root Layout (Server Component: <html>, <body>, Navbar, Footer)
-├── not-found.tsx                            # Penanganan Global 404 (Server Component)
-├── page.tsx                                 # Beranda (RSC: Agregasi data awal katalog proyek & jasa)
-├── about/
-│   └── page.tsx                             # Halaman Tentang Studance (RSC Statis)
-├── profile/
-│   └── page.tsx                             # Halaman Profil Mahasiswa/Klien (RSC)
-├── masuk/
-│   └── page.tsx                             # Rute Alternatif Masuk (RSC)
-├── (auth)/                                  # Route Group Otentikasi (URL tanpa prefiks auth)
-│   ├── login/
-│   │   └── page.tsx                         # Halaman Masuk Akun (RSC pembungkus LoginForm)
-│   ├── register/
-│   │   └── page.tsx                         # Halaman Pendaftaran (RSC pembungkus RegisterForm)
-│   └── auth/verify-student/
-│       └── page.tsx                         # Halaman Verifikasi Email Kampus (.ac.id) & OTP
-├── client/                                  # Segmen Manajemen Klien / Pemberi Kerja (DFD F3, F4, F9)
-│   ├── error.tsx                            # Error Boundary Area Klien (Client Component, reset())
-│   ├── dashboard/
-│   │   └── page.tsx                         # Dashboard Ringkasan Proyek & Escrow (RSC)
-│   └── projects/create/
-│       ├── loading.tsx                      # Skeleton UI Saat Memuat Formulir Pasang Proyek
-│       └── page.tsx                         # Formulir Pembuatan Proyek Baru (RSC pembungkus CreateProjectForm)
-├── projects/                                # Segmen Katalog & Rincian Proyek Mahasiswa
-│   ├── error.tsx                            # Error Boundary Segmen Proyek (Client Component, reset())
-│   ├── layout.tsx                           # Layout Khusus Segmen Proyek (RSC)
-│   ├── template.tsx                         # Template State Remount Segmen Proyek
-│   ├── (catalog)/
-│   │   ├── loading.tsx                      # Skeleton UI Katalog Kartu Proyek
-│   │   └── page.tsx                         # Katalog Daftar Proyek Freelance (RSC)
-│   └── [id]/                                # Rute Dinamis Detail Proyek (Promise params)
-│       ├── loading.tsx                      # Skeleton UI Detail Proyek & Action Card
-│       ├── not-found.tsx                    # Tampilan Khusus ID Proyek Tidak Ditemukan
-│       └── page.tsx                         # Halaman Detail Proyek (RSC dengan validasi Zod & notFound())
-└── services/                                # Segmen Katalog & Rincian Jasa Mahasiswa
-    ├── loading.tsx                          # Skeleton UI Katalog Kartu Jasa
-    ├── page.tsx                             # Katalog Daftar Jasa Mahasiswa (RSC)
-    └── [id]/                                # Rute Dinamis Detail Jasa Mahasiswa
-        ├── loading.tsx                      # Skeleton UI Detail Jasa & Portofolio
-        ├── not-found.tsx                    # Tampilan Khusus ID Jasa Tidak Ditemukan
-        └── page.tsx                         # Halaman Detail Jasa (RSC dengan notFound())
+├── layout.tsx                           # Root layout semantik (Server Component + <Suspense> sesi)
+├── not-found.tsx                        # Halaman 404 global
+├── favicon.ico
+├── page.tsx                             # / — Beranda & sorotan katalog (K-01)
+├── cari-jasa/
+│   ├── page.tsx                         # /cari-jasa — Katalog jasa + filter searchParams (K-01)
+│   └── [id]/page.tsx                    # /cari-jasa/[id] — Detail jasa, Request Scope & checkout (K-02)
+├── buka-jasa/page.tsx                   # /buka-jasa — Edukasi verifikasi / redirect ke etalase (K-03)
+├── etalase-saya/
+│   ├── page.tsx                         # /etalase-saya — CRUD etalase mahasiswa terverifikasi (K-03)
+│   └── actions.ts                       # Server Action: toggleAvailabilityAction
+├── cari-proyek/
+│   ├── page.tsx                         # /cari-proyek — Papan proyek Umum & Internal Kampus (K-04)
+│   ├── loading.tsx                      # Skeleton pemuatan daftar proyek
+│   ├── error.tsx                        # Error boundary daftar proyek
+│   └── [id]/
+│       ├── page.tsx                     # /cari-proyek/[id] — Detail proyek & Sealed Proposal Vault (K-05)
+│       ├── loading.tsx                  # Skeleton pemuatan detail proyek
+│       └── error.tsx                    # Error boundary detail proyek
+├── posting-proyek/page.tsx              # /posting-proyek — Buat proyek + deposit Proteksi Dana (K-04)
+├── proyek-saya/page.tsx                 # /proyek-saya — Kelola proyek, edit, batal/refund (K-04, K-05)
+├── chat/
+│   ├── page.tsx                         # /chat — Inbox diskusi 2-panel (K-06)
+│   └── actions.ts                       # Server Actions: loadThreadMessagesAction, sendChatMessageAction
+├── pesanan/page.tsx                     # /pesanan — Ruang kerja 2 tab: Klien & Penyedia Jasa (K-10)
+├── dompet/page.tsx                      # /dompet — Saldo Proteksi Dana & withdraw (K-09)
+├── profil/page.tsx                      # /profil — Profil & portofolio bertanda tangan Ed25519 (K-11)
+├── verifikasi-mahasiswa/page.tsx        # /verifikasi-mahasiswa — Wizard OTP .ac.id & KTM (K-08)
+├── admin/
+│   ├── page.tsx                         # /admin — Panel Validator, Mediator, Moderator (K-12)
+│   ├── AdminClient.tsx                  # Client Island 3 tab operasional Admin
+│   └── actions.ts                       # Server Actions: reviewKtm, resolveDispute, takedownListing
+├── masuk/page.tsx                       # /masuk — Login akun terpadu (K-07)
+├── daftar/page.tsx                      # /daftar — Registrasi akun terpadu (K-07)
+├── notifikasi/page.tsx                  # /notifikasi — Ringkasan status verifikasi, pesanan, & dompet
+├── cara-kerja/page.tsx                  # /cara-kerja — Panduan mekanisme & Proteksi Dana
+├── tentang/page.tsx                     # /tentang — Profil & penyelaras strategis Studance
+├── bantuan/page.tsx                     # /bantuan — Pusat bantuan & panduan komplain
+└── api/
+    ├── auth/[...all]/route.ts           # Handler Better Auth 1.x (Argon2id)
+    └── v1/                              # 7 kelompok REST API (OpenAPI 3.1 + RFC 9457)
+        ├── jasa/
+        │   ├── route.ts                 # GET, POST
+        │   └── [id]/
+        │       ├── route.ts             # GET, PATCH, DELETE
+        │       └── request-scope/route.ts # POST
+        ├── proyek/
+        │   ├── route.ts                 # GET, POST
+        │   └── [id]/
+        │       ├── route.ts             # GET, PATCH, DELETE
+        │       └── proposal/route.ts    # POST
+        ├── pesanan/
+        │   ├── route.ts                 # POST
+        │   └── [id]/
+        │       ├── deliverables/route.ts # PATCH (multipart/form-data)
+        │       ├── acc/route.ts          # PATCH
+        │       └── komplain/route.ts     # POST
+        ├── dompet/
+        │   ├── route.ts                 # GET
+        │   └── withdraw/route.ts        # POST
+        ├── verifikasi/
+        │   ├── otp/route.ts             # POST
+        │   └── ktm/route.ts             # POST (multipart/form-data)
+        ├── portofolio/
+        │   └── verifikasi/route.ts      # POST (Ed25519 + SHA-256)
+        └── berkas/[id]/route.ts         # GET (authorized streaming volume privat DS3)
 ```
 
 ---
 
-## 2. Tabel Pemilahan Komponen (Server Component vs Client Component)
+## 2. Pemilahan Server Component vs Client Component (Client Islands)
 
-Sesuai prinsip perancangan Next.js App Router: **"Jalankan sebanyak mungkin di server, jadikan Client Component hanya pada elemen daun yang benar-benar membutuhkan interaktivitas (*Leaf Components*)."**
+Prinsip arsitektur: pengambilan data PostgreSQL, pembacaan sesi, verifikasi RBAC/anti-IDOR, dan dekripsi kriptografi berjalan di **Server Component** atau `lib/dal/`. Direktif `'use client'` hanya dipasang pada komponen interaktif terkecil (*Client Islands*).
 
-Semua halaman `page.tsx` diimplementasikan sebagai **async Server Component** untuk mengamankan kueri data, mempercepat *First Contentful Paint* (FCP), dan mengurangi ukuran bundel JavaScript klien.
-
-| No | Nama Berkas / Komponen | Tipe Lingkungan | Alasan Teknis & Pertimbangan Desain |
-|---|---|---|---|
-| 1 | `app/layout.tsx` | **Server Component** | Kerangka akar aplikasi statis (`<html>`, `<body>`, font Google Sans, metadata global). Tidak memiliki state reaktif sehingga tidak memerlukan bundle JS klien. |
-| 2 | `app/page.tsx` | **Server Component** | Menyiapkan data awal katalog (`mockProjects`, `mockServices`) di server dan mengirimkannya sebagai serializable props ke komponen interaktif tanpa mengekspos logic database ke browser. |
-| 3 | `app/projects/[id]/page.tsx` | **Server Component** | Mengekstrak `params` asinkron (`await params`), memvalidasi skema ID via Zod (`projectIdSchema`), dan memicu `notFound()` secara langsung di server untuk menghasilkan status HTTP 404 asli. |
-| 4 | `app/client/dashboard/page.tsx` | **Server Component** | Menghitung metrik analitik (proyek aktif, total proposal masuk, saldo komitmen escrow) langsung di server; rendering murni tanpa ketergantungan hook browser. |
-| 5 | `app/client/projects/create/page.tsx` | **Server Component** | Menyajikan struktur halaman, breadcrumb, dan panduan keamanan DFD F3 di sisi server, serta mendelegasikan formulir masukan ke komponen daun `CreateProjectForm`. |
-| 6 | `components/features/client/CreateProjectForm.tsx` | **Client Component (`"use client"`)** | Mengelola status interaktif pengiriman form dengan hook React 19 `useActionState(simpanProyek, {})`, penanganan validasi inline field, dan status loading `isPending`. |
-| 7 | `components/features/projects/ProjectCard.tsx` | **Server Component** | Komponen presentasional murni untuk merender kartu proyek. Menggunakan elemen `<Link>` Next.js untuk navigasi tanpa membutuhkan event handler JavaScript `onClick`. |
-| 8 | `components/features/projects/ProjectDetailClient.tsx` | **Client Component (`"use client"`)** | Mengelola state buka-tutup modal penawaran proposal (`isModalOpen`) menggunakan hook `useState` dan menangani event klik pengguna pada tombol aksi. |
-| 9 | `components/features/projects/ProposalBidForm.tsx` | **Client Component (`"use client"`)** | Menangani formulir penawaran proposal harga, durasi, dan unggahan lampiran portofolio dengan event `onSubmit`, `onChange`, validasi ukuran berkas 5MB, serta state interaktif lokal. |
-| 10 | `components/features/projects/ProposalModal.tsx` | **Client Component (`"use client"`)** | Membutuhkan manipulasi DOM dialog modal, penutupan via tombol ESC/backdrop (`onClose`), dan penguncian scroll latar belakang menggunakan hook `useState` dan event listener. |
-| 11 | `components/features/services/ServiceCard.tsx` | **Server Component** | Komponen presentasional murni untuk kartu katalog jasa mahasiswa. Tidak menggunakan React hooks atau event handler, sehingga bebas bundle JS klien. |
-| 12 | `components/features/services/ServiceContactModal.tsx` | **Client Component (`"use client"`)** | Modal interaktif formulir kontak langsung ke freelancer mahasiswa dengan pengendalian state lokal `isOpen`, `pesan`, dan event submit. |
-| 13 | `components/features/auth/LoginForm.tsx` | **Client Component (`"use client"`)** | Menangani masukan form kredensial pengguna, state loading `isPending`, toggle visibilitas kata sandi, dan integrasi validasi masukan otentikasi. |
-| 14 | `components/features/auth/VerifyStudentWizard.tsx` | **Client Component (`"use client"`)** | Mengatur multi-step wizard verifikasi identitas kampus, perpindahan fokus otomatis kotak OTP 6-digit via DOM `getElementById`, dan pemanggilan Server Action kriptografi HMAC. |
-| 15 | `components/features/home/HomeClientCatalog.tsx` | **Client Component (`"use client"`)** | Menampung state reaktif pencarian kata kunci, pemilihan scope kampus (Semua vs Universitas Pertamina), dan slider filter anggaran menggunakan custom hook `useProjectFilter`. |
-| 16 | `components/layout/NavbarLinks.tsx` | **Client Component (`"use client"`)** | Memanfaatkan hook `usePathname()` dari `next/navigation` untuk mendeteksi rute URL aktif secara dinamis dan menyematkan atribut aksesibilitas `aria-current="page"`. |
-| 17 | `components/layout/Footer.tsx` | **Client Component (`"use client"`)** | Menggunakan `usePathname()` untuk menyembunyikan footer pada rute beranda (`/`) dan menampilkan variasi footer kompak pada rute detail proyek/jasa. |
-| 18 | `components/ui/VerifiedBadge.tsx` | **Server Component** | Komponen desain atomik presentasional murni penanda status verifikasi mahasiswa. Tidak memerlukan state atau event interaktif. |
-| 19 | `components/ui/ScopeBadge.tsx` | **Server Component** | Komponen visual atomik pembeda cakupan proyek (`PUBLIC` vs `CAMPUS_SPECIFIC`). Merender teks dan ikon tanpa beban komputasi klien. |
-| 20 | `components/ui/GlassCard.tsx` | **Server Component** | Kontainer kontur kaca *Liquid Glass* semantik HTML5 (`<div>` atau `<article>`). Bersifat presentasional murni tanpa dependensi hook browser. |
+| Komponen / Berkas | Lingkungan | Tanggung Jawab Utama & Kontrak Data |
+| :--- | :---: | :--- |
+| `app/layout.tsx` (`NavbarWithSession`, `MobileNavWithSession`) | **Server** | Kerangka HTML5, font `Inter`/`Instrument Serif`, skip link WCAG, serta membaca sesi awal via Better Auth + `db.user.findUnique` di dalam `<Suspense>`. |
+| `app/page.tsx`, `app/cari-jasa/page.tsx`, `app/cari-proyek/page.tsx` | **Server** | Merender beranda dan katalog terfilter langsung dari `lib/dal/jasa.ts` & `lib/dal/proyek.ts` menggunakan `searchParams` async. |
+| `app/buka-jasa/page.tsx`, `app/etalase-saya/page.tsx`, `app/posting-proyek/page.tsx`, `app/proyek-saya/page.tsx` | **Server** | Menegakkan guard `requireSession()` / `studentStatus === 'VERIFIED'` dan melakukan `redirect()` di server sebelum mengirim HTML ke klien. |
+| `app/chat/page.tsx`, `app/pesanan/page.tsx`, `app/dompet/page.tsx`, `app/profil/page.tsx`, `app/verifikasi-mahasiswa/page.tsx`, `app/admin/page.tsx`, `app/notifikasi/page.tsx` | **Server** | Memvalidasi sesi/peran (`ADMIN` untuk `/admin`), mengambil data milik pengguna dari `lib/dal/` & `db`, dan meneruskan DTO minimal ke *Client Island*. |
+| `components/layout/Footer.tsx`, `components/ui/*` (`Avatar`, `Badge`, `ScopeBadge`, `VerifiedBadge`) | **Server** | Primitif tampilan murni tanpa *state* interaktif klien. |
+| `components/layout/Navbar.tsx`, `NavbarLinks.tsx`, `NavbarProfileDropdown.tsx`, `NavbarTabletDrawer.tsx`, `NavbarMobileActions.tsx`, `MobileNav.tsx` | **Client** | Navigasi aktif (`usePathname`), dropdown akun, drawer mobile, dan aksi *sign-out* ke `POST /api/auth/sign-out`. |
+| `components/features/home/HeroSection.tsx`, `HomeClientCatalog.tsx` | **Client** | Hero CTA dan tab sorotan terpisah antara **Katalog Jasa** dan **Papan Proyek** berbasis data server. |
+| `components/features/auth/LoginForm.tsx`, `RegisterForm.tsx` | **Client** | Validasi klien, indikator kekuatan kata sandi, dan submit langsung ke `/api/auth/sign-in/email` & `/api/auth/sign-up/email`. |
+| `components/features/auth/VerifyStudentWizard.tsx` | **Client** | Wizard verifikasi hibrida: jalur **OTP `.ac.id`** (`POST /api/v1/verifikasi/otp`) dan unggah **Foto KTM** (`POST /api/v1/verifikasi/ktm`). |
+| `components/features/services/ServiceDetailClient.tsx` | **Client** | Pemilihan paket (`BASIC`/`STANDARD`/`PREMIUM`), form **Request Scope** (`POST /api/v1/jasa/[id]/request-scope`), dan checkout (`POST /api/v1/pesanan`). |
+| `components/features/services/EtalaseSayaClient.tsx` | **Client** | CRUD layanan milik sendiri (`/api/v1/jasa`, `/api/v1/jasa/[id]`) dan sakelar `Aktif`/`Sibuk` (`toggleAvailabilityAction`). |
+| `components/features/projects/ProjectDetailClient.tsx`, `ProposalBidForm.tsx` | **Client** | Pengajuan proposal terenkripsi (`POST /api/v1/proyek/[id]/proposal`), tampilan proposal terdekripsi bagi pemilik proyek, dan seleksi proposal (`POST /api/v1/pesanan`). |
+| `components/features/client/CreateProjectForm.tsx` | **Client** | Form publikasi proyek (`PUBLIC` / `CAMPUS_ONLY` + `targetCampusDomain`) ke `POST /api/v1/proyek` dengan error per field RFC 9457. |
+| `components/features/projects/ProyekSayaClient.tsx` | **Client** | Manajemen proyek milik klien: edit (`PATCH /api/v1/proyek/[id]`) dan batal/refund (`DELETE /api/v1/proyek/[id]`). |
+| `components/features/chat/ChatWorkspace.tsx` | **Client** | Inbox diskusi 2-panel, sinkron `?threadId=`, unduh lampiran (`/api/v1/berkas/[id]`), dan pengiriman pesan via Server Action. |
+| `components/features/pesanan/PesananWorkspace.tsx` | **Client** | Ruang kerja 2 tab (**Sebagai Klien** & **Sebagai Penyedia Jasa**): unggah deliverables, tombol **ACC** (`Ed25519`), dan pengajuan komplain. |
+| `components/features/dompet/DompetClient.tsx` | **Client** | 3 kartu saldo IDR (**Saldo Aktif**, **Dana Ditahan**, **Saldo Refund**), tabel riwayat mutasi, dan form withdraw (`POST /api/v1/dompet/withdraw`). |
+| `components/features/portofolio/PortfolioVerifyModal.tsx` | **Client** | Modal verifikasi keaslian **Ed25519** & pencocokan SHA-256 melalui `POST /api/v1/portofolio/verifikasi`. |
+| `app/admin/AdminClient.tsx` | **Client** | 3 tab operasional Admin (**Validasi KTM**, **Mediasi Sengketa**, **Moderasi Listing**) terhubung ke Server Actions di `app/admin/actions.ts`. |
 
 ---
 
-## 3. Mekanisme Penanganan Kondisi Khusus (Special Files)
+## 3. File Khusus App Router, `proxy.ts`, & Kompatibilitas Next.js 16
 
-Next.js 16 App Router menyediakan berkas konvensi khusus per segmen rute yang dibungkus secara hierarkis (dari luar ke dalam: `<layout>` → `<error>` → `<loading>` → `<not-found>` → `<page>`).
+1. **File Khusus (`loading.tsx`, `error.tsx`, `not-found.tsx`):**
+   - `app/cari-proyek/loading.tsx` dan `app/cari-proyek/[id]/loading.tsx` menampilkan *skeleton* saat server mengambil data.
+   - `app/cari-proyek/error.tsx` dan `app/cari-proyek/[id]/error.tsx` menjadi *error boundary* lokal dengan aksi `reset()` tanpa merusak seluruh halaman.
+   - `app/not-found.tsx` menangani rute tidak ditemukan (HTTP `404`) secara konsisten.
 
-```mermaid
-graph TD
-    A["layout.tsx (Kerangka Bersama)"] --> B["error.tsx (React Error Boundary)"]
-    B --> C["loading.tsx (React Suspense Fallback)"]
-    C --> D["not-found.tsx (404 Fallback Boundary)"]
-    D --> E["page.tsx (Komponen Utama Halaman)"]
-```
+2. **Penjaga Optimistik `proxy.ts`:**
+   - Menggunakan konvensi Next.js 16 (`proxy.ts`) untuk memeriksa keberadaan cookie sesi Better Auth (`getSessionCookie`) sebelum request diteruskan pada **9 rute privat**: `/proyek-saya`, `/posting-proyek`, `/etalase-saya`, `/pesanan`, `/dompet`, `/chat`, `/profil`, `/verifikasi-mahasiswa`, dan `/admin`.
+   - `proxy.ts` bersifat **optimistik saja**; penegakan autentikasi, peran (`ADMIN`), status verifikasi (`VERIFIED`), dan kepemilikan objek (*anti-IDOR*) tetap wajib dilakukan di server melalui `lib/auth/guards.ts` dan `lib/dal/*`.
 
-### A. `loading.tsx` (Streaming UI & React Suspense)
-- **Tujuan:** Menampilkan umpan balik visual instan (*skeleton placeholder*) saat segmen rute atau kueri data asinkron sedang diproses di server.
-- **Mekanisme Otomatis:** Next.js secara otomatis membungkus berkas `page.tsx` ke dalam boundary `<Suspense fallback={<Loading />}>`. Dengan demikian, `layout.tsx` (seperti Navbar dan Footer) tetap interaktif dan tidak berkedip (*zero layout shift*).
-- **Implementasi pada Studance:**
-  * `app/projects/(catalog)/loading.tsx`: Menampilkan skeleton grid 6 kartu proyek.
-  * `app/projects/[id]/loading.tsx`: Menampilkan skeleton detail proyek (breadcrumb, kartu informasi proyek di kolom kiri, dan kartu aksi penawaran di kolom kanan).
-  * `app/services/loading.tsx`: Menampilkan skeleton tab filter kategori dan kartu jasa 3-kolom.
-  * `app/services/[id]/loading.tsx`: Menampilkan skeleton profil freelancer dan portofolio.
-  * `app/client/projects/create/loading.tsx`: Menampilkan skeleton formulir masukan proyek dan panduan DFD F3.
-
-### B. `error.tsx` (Error Boundary Isolatif)
-- **Tujuan:** Menangkap galat tak terduga (*runtime exception*) pada segmen halaman beserta seluruh anak komponennya tanpa merusak seluruh aplikasi (*graceful degradation*).
-- **Aturan Ketat:**
-  1. Wajib bertanda direktif `'use client'` karena harus mengeksekusi metode pemulihan interaktif di browser.
-  2. Menerima props `{ error: Error & { digest?: string }, reset: () => void }`.
-  3. **Keamanan Siber & OWASP Top 10:** Dilarang keras membocorkan pesan galat teknis internal, path direktori server, query database, atau *stack trace* ke layar pengguna. Cukup tampilkan pesan yang ramah pengguna serta kode referensi `digest` untuk penelusuran log internal.
-- **Implementasi pada Studance:**
-  * `app/projects/error.tsx`: Menangkap kegagalan pengambilan data proyek dengan tombol `Coba Muat Ulang` yang memicu re-render melalui `reset()`.
-  * `app/client/error.tsx`: Menangkap galat di area manajemen klien/dashboard dengan opsi coba ulang atau navigasi kembali ke `/client/dashboard`.
-
-### C. `not-found.tsx` (Penanganan Entitas Tidak Tersedia)
-- **Tujuan:** Menampilkan antarmuka penjelas saat entitas yang dicari tidak ditemukan dalam basis data atau ketika pengguna mengakses URL yang tidak terdaftar.
-- **Pemicu:** Dipicu secara terprogram melalui fungsi `notFound()` dari modul `next/navigation`.
-- **Implementasi pada Studance:**
-  * `app/not-found.tsx` (Global): Menangkap semua URL yang tidak cocok dengan segmen rute mana pun dan mengembalikan status HTTP 404 yang sah dengan tautan kembali ke Beranda.
-  * `app/projects/[id]/not-found.tsx`: Aktif ketika ID proyek gagal divalidasi oleh Zod atau tidak ditemukan di basis data/Prisma, memberikan pesan informatif bahwa proyek mungkin sudah ditutup atau tautan salah.
-  * `app/services/[id]/not-found.tsx`: Aktif ketika ID jasa tidak terdaftar pada katalog talenta mahasiswa.
-
----
-
-## 4. Kepatuhan Standar Next.js 16 & Best Practices
-
-1. **Parameter Rute Asinkron (Async `params`):**
-   Pada Next.js 16, nilai `params` dan `searchParams` diperlakukan sebagai Promise. Seluruh segmen dinamis Studance (`app/projects/[id]/page.tsx` dan `app/services/[id]/page.tsx`) telah meng-await parameter sebelum digunakan:
-   ```typescript
-   const { id } = await params;
-   ```
-2. **Navigasi Sisi Klien:**
-   Seluruh navigasi internal menggunakan komponen `<Link>` dari `next/link` atau hook `useRouter` dari `next/navigation`. Tidak ditemukan penggunaan modul usang `next/router` (Pages Router) maupun tag tautan konvensional `<a>` untuk tautan internal.
-3. **Pemisahan Logika Server & Rahasia:**
-   Seluruh proses pembentukan dan validasi tanda tangan kriptografi (HMAC-SHA256) diisolasi di sisi server melalui Server Actions (`app/actions/verifyStudent.ts` dan `app/client/projects/actions.ts`), sehingga variabel rahasia seperti `STUDENT_VERIFICATION_SECRET` tidak pernah terkompilasi ke bundel JavaScript peramban klien.
-
+3. **Kompatibilitas Next.js 16 (`cacheComponents`, `async params`/`searchParams`):**
+   - `next.config.ts` mengaktifkan `cacheComponents: true` dan `partialPrefetching: true`.
+   - `export const dynamic = 'force-dynamic'` tidak kompatibel dengan `cacheComponents`, sehingga rute dinamis yang membaca sesi/DB/`searchParams` mengekspor **`export const instant = false;`** (17 halaman dinamis).
+   - Pembacaan sesi di `app/layout.tsx` dibungkus `<Suspense>` agar halaman statis (`/_not-found`, `/cara-kerja`, `/tentang`, `/bantuan`, `/daftar`) tetap ter-prerender parsial (`◐`).
+   - Seluruh `params` dan `searchParams` pada `page.tsx` serta `context.params` pada Route Handler diakses secara asinkron (`await params`, `await searchParams`).

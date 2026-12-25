@@ -495,17 +495,29 @@ model WalletTransaction {
 // 8. BUKTI PORTOFOLIO ED25519 & DAFTAR CABUT KUNCI (K-11, ADR-04)
 // ============================================================================
 
+enum SigningKeyStatus {
+  ACTIVE
+  DEACTIVATED
+  REVOKED
+}
+
 model SigningKeyRecord {
-  keyId         String    @id @map("key_id")
-  publicKeyPem  String    @map("public_key_pem")
-  isActive      Boolean   @default(false) @map("is_active")
-  isRevoked     Boolean   @default(false) @map("is_revoked")
-  revokedAt     DateTime? @map("revoked_at")
-  revokedReason String?   @map("revoked_reason")
-  createdAt     DateTime  @default(now()) @map("created_at")
+  keyId             String           @id @map("key_id")
+  publicKeyPem      String           @map("public_key_pem")
+  status            SigningKeyStatus @default(ACTIVE)
+  fingerprintSha256 String           @default("") @map("fingerprint_sha256") @db.VarChar(64)
+  isActive          Boolean          @default(false) @map("is_active")
+  isRevoked         Boolean          @default(false) @map("is_revoked")
+  deactivatedAt     DateTime?        @map("deactivated_at")
+  revokedSince      DateTime?        @map("revoked_since")
+  revokedAt         DateTime?        @map("revoked_at")
+  revocationReason  String?          @map("revocation_reason") @db.VarChar(500)
+  revokedReason     String?          @map("revoked_reason")
+  createdAt         DateTime         @default(now()) @map("created_at")
 
   proofs CompletionProof[]
 
+  @@index([status])
   @@index([isActive, isRevoked])
   @@map("signing_key_records")
 }

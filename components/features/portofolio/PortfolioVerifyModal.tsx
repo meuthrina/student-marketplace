@@ -1,7 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ShieldCheck, ShieldAlert, X, BadgeCheck } from 'lucide-react';
+import {
+  ShieldCheck,
+  ShieldAlert,
+  X,
+  BadgeCheck,
+  ExternalLink,
+} from 'lucide-react';
 
 export interface PortfolioVerifyModalProps {
   proofId: string;
@@ -9,13 +15,55 @@ export interface PortfolioVerifyModalProps {
   deliverableSha256: string;
 }
 
+type AuditStatus =
+  | 'SAH'
+  | 'SAH_SEBELUM_CABUT'
+  | 'MENCURIGAKAN'
+  | 'RUSAK'
+  | 'TIDAK_DIKENAL';
+
 interface VerifyResponse {
   valid: boolean;
+  auditStatus: AuditStatus;
   keyId: string;
+  keyStatus: 'ACTIVE' | 'DEACTIVATED' | 'REVOKED';
   keyRevoked: boolean;
+  fingerprintSha256: string;
+  revokedSince: string | null;
   reason: string;
   signedAt: string | null;
 }
+
+const AUDIT_STATUS_META: Record<
+  AuditStatus,
+  { label: string; badgeClass: string; boxClass: string }
+> = {
+  SAH: {
+    label: 'SAH',
+    badgeClass: 'bg-[#0F9D6E] text-white',
+    boxClass: 'bg-[#E6F7F1] text-[#065F46]',
+  },
+  SAH_SEBELUM_CABUT: {
+    label: 'SAH_SEBELUM_CABUT',
+    badgeClass: 'bg-[#D97706] text-white',
+    boxClass: 'bg-[#FEF3C7] text-[#92400E]',
+  },
+  MENCURIGAKAN: {
+    label: 'MENCURIGAKAN',
+    badgeClass: 'bg-[#E05A47] text-white',
+    boxClass: 'bg-[#FEE2E2] text-[#991B1B]',
+  },
+  RUSAK: {
+    label: 'RUSAK',
+    badgeClass: 'bg-[#E05A47] text-white',
+    boxClass: 'bg-[#FEE2E2] text-[#991B1B]',
+  },
+  TIDAK_DIKENAL: {
+    label: 'TIDAK_DIKENAL',
+    badgeClass: 'bg-[#52525B] text-white',
+    boxClass: 'bg-[#EFECE6] text-[#141416]',
+  },
+};
 
 /**
  * PortfolioVerifyModal — Memverifikasi tanda tangan digital Ed25519
@@ -128,35 +176,64 @@ export function PortfolioVerifyModal({
               </div>
             )}
 
-            {result && (
-              <div
-                className={`p-4 rounded-2xl space-y-1.5 text-[12.5px] ${
-                  result.valid
-                    ? 'bg-[#E6F7F1] text-[#065F46]'
-                    : 'bg-[#FEE2E2] text-[#991B1B]'
-                }`}
-              >
-                <p className="font-bold inline-flex items-center gap-1.5">
-                  {result.valid ? (
-                    <>
-                      <ShieldCheck className="w-4 h-4" /> Bukti Valid &amp; Autentik
-                    </>
-                  ) : (
-                    <>
-                      <ShieldAlert className="w-4 h-4" /> Verifikasi Gagal ({result.reason})
-                    </>
-                  )}
-                </p>
-                <p className="font-mono text-[11.5px]">keyId: {result.keyId}</p>
-                <p>keyRevoked: {result.keyRevoked ? 'YA (Ditolak fail-closed)' : 'Tidak'}</p>
-                {result.signedAt && (
+            {result && (() => {
+              const meta =
+                AUDIT_STATUS_META[result.auditStatus] ??
+                AUDIT_STATUS_META.TIDAK_DIKENAL;
+              return (
+                <div
+                  className={`p-4 rounded-2xl space-y-2 text-[12.5px] ${meta.boxClass}`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-bold inline-flex items-center gap-1.5">
+                      {result.valid ? (
+                        <>
+                          <ShieldCheck className="w-4 h-4" /> Bukti Valid &amp; Autentik
+                        </>
+                      ) : (
+                        <>
+                          <ShieldAlert className="w-4 h-4" /> Verifikasi Gagal ({result.reason})
+                        </>
+                      )}
+                    </p>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${meta.badgeClass}`}
+                    >
+                      {meta.label}
+                    </span>
+                  </div>
+                  <p className="font-mono text-[11.5px]">keyId: {result.keyId}</p>
                   <p>
-                    Ditandatangani:{' '}
-                    {new Date(result.signedAt).toLocaleString('id-ID')}
+                    Status Kunci: <strong>{result.keyStatus}</strong>{' '}
+                    {result.keyRevoked ? '(Dicabut)' : ''}
                   </p>
-                )}
-              </div>
-            )}
+                  <p className="font-mono text-[10.5px] break-all">
+                    fingerprintSha256: {result.fingerprintSha256}
+                  </p>
+                  {result.revokedSince && (
+                    <p>
+                      Batas Waktu Kebocoran (revokedSince):{' '}
+                      {new Date(result.revokedSince).toLocaleString('id-ID')}
+                    </p>
+                  )}
+                  {result.signedAt && (
+                    <p>
+                      Ditandatangani:{' '}
+                      {new Date(result.signedAt).toLocaleString('id-ID')}
+                    </p>
+                  )}
+                  <a
+                    href="/api/v1/portofolio/keys"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[11.5px] font-semibold underline underline-offset-2 pt-1"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    Cek Registri Kunci Publik Platform
+                  </a>
+                </div>
+              );
+            })()}
 
             <div className="flex justify-end gap-2 pt-2">
               <button

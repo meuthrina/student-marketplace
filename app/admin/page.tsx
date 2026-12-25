@@ -1,14 +1,17 @@
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { AuthGuardError, requireRole } from '@/lib/auth/guards';
-import { listDisputeTickets, listPendingKtmVerifications } from '@/lib/dal/admin';
+import {
+  listDisputeTickets,
+  listPendingKtmVerifications,
+  listSigningKeys,
+} from '@/lib/dal/admin';
 import { db } from '@/lib/db';
 import { AdminClient } from '@/app/admin/AdminClient';
 
 export const metadata: Metadata = {
   title: 'Panel Administrator | Studance',
 };
-
 
 export default async function AdminPage() {
   try {
@@ -20,20 +23,22 @@ export default async function AdminPage() {
     redirect('/');
   }
 
-  const [ktmRows, disputeRows, serviceRows, projectRows] = await Promise.all([
-    listPendingKtmVerifications(),
-    listDisputeTickets(),
-    db.service.findMany({
-      take: 25,
-      orderBy: { createdAt: 'desc' },
-      include: { provider: { select: { name: true } } },
-    }),
-    db.project.findMany({
-      take: 25,
-      orderBy: { createdAt: 'desc' },
-      include: { client: { select: { name: true } } },
-    }),
-  ]);
+  const [ktmRows, disputeRows, serviceRows, projectRows, signingKeyRows] =
+    await Promise.all([
+      listPendingKtmVerifications(),
+      listDisputeTickets(),
+      db.service.findMany({
+        take: 25,
+        orderBy: { createdAt: 'desc' },
+        include: { provider: { select: { name: true } } },
+      }),
+      db.project.findMany({
+        take: 25,
+        orderBy: { createdAt: 'desc' },
+        include: { client: { select: { name: true } } },
+      }),
+      listSigningKeys(),
+    ]);
 
   return (
     <AdminClient
@@ -75,6 +80,16 @@ export default async function AdminPage() {
           status: p.status,
         })),
       ]}
+      initialSigningKeys={signingKeyRows.map((k) => ({
+        keyId: k.keyId,
+        status: k.status,
+        fingerprintSha256: k.fingerprintSha256,
+        createdAt: k.createdAt.toISOString(),
+        deactivatedAt: k.deactivatedAt ? k.deactivatedAt.toISOString() : null,
+        revokedSince: k.revokedSince ? k.revokedSince.toISOString() : null,
+        revokedAt: k.revokedAt ? k.revokedAt.toISOString() : null,
+        revocationReason: k.revocationReason,
+      }))}
     />
   );
 }

@@ -18,6 +18,17 @@ import {
   verify as cryptoVerify,
 } from 'node:crypto';
 import { normalizeNfcString } from './input-validator';
+export {
+  computePublicKeyFingerprint,
+  evaluateProofAuditStatus,
+  exportPublicKeyRegistry,
+  type EvaluateProofAuditInput,
+  type ProofAuditEvaluation,
+  type ProofAuditStatus,
+  type PublicKeyRegistryEntry,
+  type SigningKeyRegistryRecord,
+  type SigningKeyStatus,
+} from './key-lifecycle';
 
 // Versi skema bukti penyelesaian pesanan
 export const ATTESTATION_VERSION = 'v1';

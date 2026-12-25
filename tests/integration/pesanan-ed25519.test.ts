@@ -235,4 +235,31 @@ describe('Integrasi: Alur Pesanan, Pencairan ACC & Verifikasi Ed25519', () => {
     expect(res.keyRevoked).toBe(true);
     expect(res.reason).toBe('KEY_REVOKED');
   });
+
+  it('[ED25519-NEG-04] verifikasi gagal bila canonicalPayload diubah (tampering nominal)', async () => {
+    // Pulihkan status kunci sementara untuk memastikan penolakan disebabkan payload tampering
+    await db.signingKeyRecord.update({
+      where: { keyId: signingKeyId },
+      data: { isRevoked: false, status: 'ACTIVE' },
+    });
+
+    const original = await db.completionProof.findUniqueOrThrow({ where: { id: proofId } });
+    const parsed = JSON.parse(original.canonicalPayload) as Record<string, unknown>;
+    parsed.amountIdr = 99_999_999;
+
+    await db.completionProof.update({
+      where: { id: proofId },
+      data: { canonicalPayload: JSON.stringify(parsed) },
+    });
+
+    const res = await verifyPortfolioProof({ proofId });
+    expect(res.valid).toBe(false);
+    expect(res.auditStatus).toBe('RUSAK');
+
+    // Pulihkan payload asli
+    await db.completionProof.update({
+      where: { id: proofId },
+      data: { canonicalPayload: original.canonicalPayload },
+    });
+  });
 });

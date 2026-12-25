@@ -1112,3 +1112,18 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - `npx vitest run` → `7/7` file test lulus, `41/41` skenario lulus (`exit code 0`).
   - `npm run build` → Next.js 16.5.1 Turbopack sukses, `32/32` halaman selesai di-generate (`exit code 0`).
   - `git grep` secret scan → `0` temuan kunci privat / token API di file ter-track Git.
+
+## 2026-12-25 14:26–14:55 WIB — Tugas 3 Kriptografi (Langkah K-1 s.d. K-4, Milestone `crypto-v0.3`)
+- **Alat / Model:** Gemini (Antigravity IDE)
+- **Tujuan & Ringkasan Prompt:** Mengimplementasikan siklus hidup kunci `Ed25519` (`ACTIVE`/`DEACTIVATED`/`REVOKED`, `fingerprintSha256`, `revokedSince`), mengintegrasikannya ke Validasi, Shared DAL, REST API publik `GET /api/v1/portofolio/keys`, panel `/admin`, modal verifikasi portofolio, suite pengujian unit/vektor RFC 8032/integrasi, serta dokumentasi `lib/crypto/README.md` dan `KEPUTUSAN.md` (`ADR-07`).
+- **Bagian Kode / Berkas yang Terdampak:**
+  - **K-1:** `prisma/schema.prisma`, `prisma/migrations/20261225072736_add_signing_key_lifecycle/migration.sql`, `lib/crypto/key-lifecycle.ts`, `lib/crypto/signature.ts`, `prisma/seed.ts`.
+  - **K-2:** `lib/validations/admin.ts`, `security/runtime/audit-logger.ts`, `lib/dal/{admin,pesanan,portofolio}.ts`, `app/api/v1/portofolio/keys/route.ts`, `app/admin/{page,actions,AdminClient}.tsx`, `components/features/portofolio/PortfolioVerifyModal.tsx`.
+  - **K-3:** `tests/crypto/key-lifecycle.test.ts` (`4` tes), `tests/integration/key-lifecycle-admin.test.ts` (`6` tes), `tests/integration/pesanan-ed25519.test.ts` (ditambah `[ED25519-NEG-04]`).
+  - **K-4:** `lib/crypto/README.md`, `KEPUTUSAN.md` (`ADR-07`), `README.md`, `AI_LOG.md`, `.agents/context/timeline.md`.
+- **Korelasi Mata Kuliah:** Kriptografi (`052357` — Ed25519 RFC 8032, siklus hidup kunci, fingerprint SPKI SHA-256, evaluasi berbasis jam server `revokedSince`, transparansi kunci publik), PAW (`052355` — REST API publik `/api/v1/portofolio/keys`, Server Actions `/admin`, UI modal verifikasi), Keamanan Siber (`052353` — RBAC Admin, *fail-closed revocation*, *rate limiting*, audit log berantai `crypto.key_rotated`/`crypto.key_revoked`).
+- **Verifikasi yang Dilakukan (Node `v24.24.0`):**
+  - `npx tsc --noEmit` → `exit code 0` (`0` error).
+  - `npx vitest run` → `9/9` file lulus, `52/52` tes lulus.
+  - `npm run test:crypto` → regresi T1–T2 lulus (`exit code 0`).
+  - `npm run build` → Next.js 16.5.1 Turbopack sukses (`33/33` halaman).

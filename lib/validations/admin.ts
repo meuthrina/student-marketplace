@@ -59,7 +59,41 @@ export const takedownListingSchema = z
   })
   .strict();
 
+// Skema validasi rotasi kunci penandatanganan Ed25519
+export const rotateSigningKeySchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(5, { error: 'Alasan rotasi kunci minimal 5 karakter.' })
+      .max(300, { error: 'Alasan rotasi kunci maksimal 300 karakter.' })
+      .optional(),
+  })
+  .strict();
+
+// Skema validasi pencabutan darurat kunci Ed25519 (status REVOKED)
+export const revokeSigningKeySchema = z
+  .object({
+    kid: z
+      .string()
+      .trim()
+      .min(1, { error: 'kid wajib diisi.' })
+      .max(128, { error: 'kid maksimal 128 karakter.' }),
+    revokedSince: z.iso.datetime({
+      offset: true,
+      error: 'revokedSince wajib berupa format ISO datetime yang valid.',
+    }),
+    reason: z
+      .string()
+      .trim()
+      .min(10, { error: 'Alasan pencabutan kunci minimal 10 karakter.' })
+      .max(500, { error: 'Alasan pencabutan kunci maksimal 500 karakter.' }),
+  })
+  .strict();
+
 // Ekspor tipe TypeScript hasil inferensi otomatis dari masing-masing skema Zod
 export type ReviewKtmInput = z.infer<typeof reviewKtmSchema>;
 export type ResolveDisputeInput = z.infer<typeof resolveDisputeSchema>;
 export type TakedownListingInput = z.infer<typeof takedownListingSchema>;
+export type RotateSigningKeyInput = z.infer<typeof rotateSigningKeySchema>;
+export type RevokeSigningKeyInput = z.infer<typeof revokeSigningKeySchema>;

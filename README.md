@@ -23,7 +23,7 @@ Studance adalah *two-sided marketplace* eksklusif bagi mahasiswa aktif terverifi
 | **Runtime & Framework** | **Node.js 24 LTS** (container `node:24-alpine`), **Next.js 16.5.1 (App Router + Turbopack)**, **React 19.3**, **TypeScript 5 (strict)**, **Tailwind CSS 4** |
 | **Basis Data & ORM** | **PostgreSQL 18** target produksi (dev lokal Docker `127.0.0.1:5433`, volume `postgres:17-alpine`), **Prisma ORM 7.10.1** (`init_studance_v2` + SQL `CHECK` constraints) |
 | **Autentikasi & RBAC** | **Better Auth 1.x** (`/api/auth/[...all]`) dengan *custom password hasher* **Argon2id** (`@node-rs/argon2`: salt 16B, 19 MiB, t=2, p=1), akun terpadu (`USER`, `ADMIN`, `studentStatus`) tanpa *toggle role* |
-| **Kriptografi (`KEPUTUSAN.md`)** | **HKDF-SHA256** (4 subkunci terisolasi), **AES-256-GCM** (Proposal Proyek & Foto KTM + AAD), **HMAC-SHA256** (OTP `.ac.id` TTL 15 mnt & rantai audit log `DS2`), **Ed25519** (*Platform-Signed Attestation* portofolio + `revokedKeyIds`) |
+| **Kriptografi ([`KEPUTUSAN.md`](./KEPUTUSAN.md) & [`lib/crypto/README.md`](./lib/crypto/README.md))** | **HKDF-SHA256** (4 subkunci terisolasi), **AES-256-GCM** (Proposal Proyek & Foto KTM + AAD), **HMAC-SHA256** (OTP `.ac.id` TTL 15 mnt & rantai audit log `DS2`), **Ed25519** (*Platform-Signed Attestation* portofolio + siklus hidup kunci `ACTIVE`/`DEACTIVATED`/`REVOKED` & `revokedSince`) |
 | **Validasi & API** | **Zod 4** (`lib/validations/`, `.strict()`, nominal bulat IDR), REST API `/api/v1/**` sesuai `docs/api/openapi.yaml`, galat **RFC 9457** (`application/problem+json` tanpa *stack trace*) |
 | **Keamanan Runtime** | `proxy.ts` (proteksi optimistik 9 rute privat), guard DAL server (`requireSession`, `requireRole`, `requireVerifiedStudent`), validasi *magic bytes* (`.pdf`/`.png`/`.jpg`), *rate limiter*, volume privat `DS3` |
 
@@ -43,7 +43,7 @@ Studance adalah *two-sided marketplace* eksklusif bagi mahasiswa aktif terverifi
 3. `/api/v1/pesanan` (`POST`), `/api/v1/pesanan/[id]/deliverables` (`PATCH`), `/api/v1/pesanan/[id]/acc` (`PATCH`), `/api/v1/pesanan/[id]/komplain` (`POST`)
 4. `/api/v1/dompet` (`GET`), `/api/v1/dompet/withdraw` (`POST`)
 5. `/api/v1/verifikasi/otp` (`POST`), `/api/v1/verifikasi/ktm` (`POST`)
-6. `/api/v1/portofolio/verifikasi` (`POST`)
+6. `/api/v1/portofolio/verifikasi` (`POST`), `/api/v1/portofolio/keys` (`GET` — registri kunci publik `Ed25519` + `fingerprintSha256`)
 7. `/api/v1/berkas/[id]` (`GET` — *authorized streaming* `DS3`)
 
 ---
@@ -88,8 +88,9 @@ npm run db:test
 
 # 6. Jalankan verifikasi lengkap
 npx tsc --noEmit          # Target: 0 error
-npx vitest run            # Hasil terakhir: 7 file test passed, 41/41 tests passed
-npm run build             # Hasil terakhir: Next.js 16.5.1 Turbopack, 32/32 halaman
+npx vitest run            # Hasil terakhir: 9 file test passed, 52/52 tests passed
+npm run test:crypto       # Uji regresi kriptografi T1–T2 (lib/crypto/tests/)
+npm run build             # Hasil terakhir: Next.js 16.5.1 Turbopack, 33/33 halaman
 ```
 
 ---

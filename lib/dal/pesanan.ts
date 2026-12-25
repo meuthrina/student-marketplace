@@ -23,6 +23,7 @@ import {
   hashDeliverableBuffer,
   signCompletionProof,
 } from '@/lib/crypto/signature';
+import { loadManagedPrivateKey } from '@/lib/crypto/key-lifecycle';
 import { buildProposalAad, openData } from '@/lib/crypto/symmetric';
 import { validateUploadedFile } from '@/security/runtime/file-validator';
 import { appendAuditLog } from '@/security/runtime/audit-logger';
@@ -329,9 +330,9 @@ export async function approveOrderAcc(orderId: string, requestHeaders?: Headers)
     );
   }
 
-  // Ambil kunci penandatangan aktif dan tanda tangani bukti penyelesaian pesanan (CompletionProof)
+  // Ambil kunci penandatangan berstatus ACTIVE terbaru dan tanda tangani bukti penyelesaian pesanan
   const signingKey = await db.signingKeyRecord.findFirst({
-    where: { isActive: true, isRevoked: false },
+    where: { status: 'ACTIVE', isRevoked: false },
     orderBy: { createdAt: 'desc' },
   });
   if (!signingKey) {
@@ -342,7 +343,12 @@ export async function approveOrderAcc(orderId: string, requestHeaders?: Headers)
     );
   }
 
-  const privateKeyPem = loadActiveSigningPrivateKey();
+  let privateKeyPem: string;
+  try {
+    privateKeyPem = loadManagedPrivateKey(signingKey.keyId);
+  } catch {
+    privateKeyPem = loadActiveSigningPrivateKey();
+  }
   const approvedAt = new Date();
 
   const signed = signCompletionProof(

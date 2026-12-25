@@ -10,6 +10,11 @@ import 'server-only';
 import { db } from '@/lib/db';
 import { verifyProofSchema, type VerifyProofInput } from '@/lib/validations/portofolio';
 import { verifyCompletionProof } from '@/lib/crypto/signature';
+import {
+  computePublicKeyFingerprint,
+  evaluateProofAuditStatus,
+  exportPublicKeyRegistry,
+} from '@/lib/crypto/key-lifecycle';
 import { appendAuditLog } from '@/security/runtime/audit-logger';
 import { DalError } from './errors';
 
@@ -26,7 +31,7 @@ export async function listProviderProofs(providerId: string) {
       signature: true,
       signedAt: true,
       signingKey: {
-        select: { isActive: true, isRevoked: true },
+        select: { isActive: true, isRevoked: true, status: true },
       },
       order: {
         select: {
@@ -40,7 +45,32 @@ export async function listProviderProofs(providerId: string) {
   });
 }
 
-// Memverifikasi keaslian bukti penyelesaian portofolio secara publik (termasuk cek kunci dicabut & hash file)
+// Mengambil registri kunci publik Ed25519 bersih untuk verifikasi independen pihak ketiga
+export async function getPublicSigningKeyRegistry() {
+  const records = await db.signingKeyRecord.findMany({
+    orderBy: { createdAt: 'desc' },
+    select: {
+      keyId: true,
+      status: true,
+      fingerprintSha256: true,
+      publicKeyPem: true,
+      isRevoked: true,
+      createdAt: true,
+      deactivatedAt: true,
+      revokedSince: true,
+      revokedAt: true,
+    },
+  });
+
+  return exportPublicKeyRegistry(
+    records.map((r) => ({
+      ...r,
+      status: r.isRevoked ? 'REVOKED' : r.status,
+    }))
+  );
+}
+
+// Memverifikasi keaslian bukti penyelesaian portofolio secara publik (termasuk evaluasi siklus hidup kunci & jam server)
 export async function verifyPortfolioProof(rawInput: VerifyProofInput) {
   const input = verifyProofSchema.parse(rawInput);
 
@@ -54,15 +84,8 @@ export async function verifyPortfolioProof(rawInput: VerifyProofInput) {
     throw new DalError(404, 'PROOF_NOT_FOUND', 'Bukti penyelesaian portofolio tidak ditemukan.');
   }
 
-  // 2. Kumpulkan seluruh daftar keyId yang sudah dicabut (revoked) di database
-  const revokedKeys = await db.signingKeyRecord.findMany({
-    where: { isRevoked: true },
-    select: { keyId: true },
-  });
-  const revokedKeyIds = new Set(revokedKeys.map((k) => k.keyId));
-
-  // 3. Fail-closed: periksa pencabutan kunci terlebih dahulu, lalu validasi payload kanonis, hash SHA-256, & signature Ed25519
-  const result = verifyCompletionProof(
+  // 2. Verifikasi kriptografis payload kanonis, hash SHA-256, dan tanda tangan Ed25519
+  const sigResult = verifyCompletionProof(
     {
       keyId: proof.keyId,
       canonicalPayload: proof.canonicalPayload,
@@ -70,17 +93,37 @@ export async function verifyPortfolioProof(rawInput: VerifyProofInput) {
       expectedDeliverableSha256: input.deliverableSha256,
     },
     proof.signingKey.publicKeyPem,
-    revokedKeyIds
+    []
   );
+
+  // 3. Evaluasi status audit terhadap siklus hidup kunci (ACTIVE / DEACTIVATED / REVOKED + revokedSince)
+  const effectiveStatus = proof.signingKey.isRevoked
+    ? 'REVOKED'
+    : proof.signingKey.status;
+
+  const evaluation = evaluateProofAuditStatus({
+    signatureValid: sigResult.valid,
+    keyRecord: {
+      status: effectiveStatus,
+      revokedSince: proof.signingKey.revokedSince,
+    },
+    signedAt: proof.signedAt,
+    failureReason: sigResult.reason,
+  });
+
+  const fingerprintSha256 =
+    proof.signingKey.fingerprintSha256 ||
+    computePublicKeyFingerprint(proof.signingKey.publicKeyPem);
 
   // 4. Rekam jejak verifikasi tanda tangan (diterima atau ditolak) ke audit log berantai
   try {
     appendAuditLog(
-      result.valid ? 'crypto.signature_verified' : 'crypto.signature_rejected',
+      evaluation.valid ? 'crypto.signature_verified' : 'crypto.signature_rejected',
       {
         proofId: proof.id,
         keyId: proof.keyId,
-        reason: result.reason ?? 'VALID',
+        auditStatus: evaluation.auditStatus,
+        reason: evaluation.reason,
       }
     );
   } catch {
@@ -88,10 +131,16 @@ export async function verifyPortfolioProof(rawInput: VerifyProofInput) {
   }
 
   return {
-    valid: result.valid,
+    valid: evaluation.valid,
+    auditStatus: evaluation.auditStatus,
     keyId: proof.keyId,
-    keyRevoked: proof.signingKey.isRevoked || revokedKeyIds.has(proof.keyId),
-    reason: result.valid ? 'VALID' : result.reason ?? 'SIGNATURE_INVALID',
+    keyStatus: effectiveStatus,
+    keyRevoked: effectiveStatus === 'REVOKED',
+    fingerprintSha256,
+    revokedSince: proof.signingKey.revokedSince
+      ? proof.signingKey.revokedSince.toISOString()
+      : null,
+    reason: evaluation.reason,
     signedAt: proof.signedAt.toISOString(),
   };
 }
