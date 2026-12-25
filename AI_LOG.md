@@ -1235,3 +1235,20 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - `npx prisma generate` → sukses (`Generated Prisma Client (7.10.1)`).
   - `npm run lint` → `0` error.
   - `npm run typecheck` → `0` error.
+
+### M13-3: Penyusunan Laporan Teknis `docs/praktikum/modul-13.md` & Verifikasi Kesiapan Merge PR #13
+
+- **Tanggal & Waktu:** 26 Desember 2026, 01:28 WIB
+- **Alat / Model:** Antigravity IDE Agent (Gemini)
+- **Tujuan & Ringkasan Prompt:**
+  Menyusun laporan teknis penutup Praktikum Modul 13 PAW (`docs/praktikum/modul-13.md`) lengkap 7 bagian dengan data nyata dari `docs/bukti/modul-13-docker.txt`, GitHub Actions (run merah & run hijau), Vercel + Neon, serta uji asap HTTPS produksi, dan memperbarui `AI_LOG.md` serta `.agents/context/timeline.md`.
+- **Bagian Kode / Berkas yang Terdampak:**
+  - `docs/praktikum/modul-13.md` (Baru): Laporan teknis 7 bagian (Konfigurasi & Secrets, Container, Migrasi Basis Data, Continuous Integration, Deployment & Uji Asap, Kendala & Penyelesaian, Catatan Pemanfaatan AI) beserta tautan screenshot `ss-01-branch-protection.png` dan `s-02-cookie-secure.png`.
+  - `AI_LOG.md` & `.agents/context/timeline.md`: Penambahan entri penutup M13-3.
+- **Korelasi Mata Kuliah:**
+  - **PAW (`052355`):** Dokumentasi lengkap arsitektur deployment produksi (Docker standalone + Vercel/Neon), migrasi deterministik, CI/CD, dan uji asap.
+  - **Kriptografi (`052357`):** Verifikasi pemisahan secret lintas lingkungan (`LOCAL`/`CI`/`PROD`) dan atribut `Secure`/`HttpOnly` cookie sesi.
+  - **Keamanan Siber (`052353`):** Dokumentasi Branch Protection `main`, layer image bersih non-root, header HSTS/CSP produksi, dan keterbatasan jujur filesystem ephemeral serverless.
+- **Verifikasi yang Dilakukan:**
+  - Pemeriksaan keberadaan berkas screenshot di `docs/praktikum/image/modul-13/` (`ss-01-branch-protection.png` dan `s-02-cookie-secure.png`).
+  - Pemeriksaan `git status --short` dan `git ls-files` untuk memastikan tidak ada berkas rahasia yang ikut ter-track.
