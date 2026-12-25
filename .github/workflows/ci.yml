@@ -64,31 +64,35 @@ jobs:
       - name: Pasang dependensi
         run: npm ci
 
-      # 4. Jalankan pemeriksaan lint dan validasi tipe TypeScript
+      # 4. Bangkitkan Prisma Client (@/generated/prisma/client) sebelum lint dan typecheck
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      # 5. Jalankan pemeriksaan lint dan validasi tipe TypeScript
       - name: Lint dan Typecheck
         run: npm run lint && npm run typecheck
 
-      # 5. Terapkan seluruh migrasi skema Prisma ke database uji
+      # 6. Terapkan seluruh migrasi skema Prisma ke database uji
       - name: Migrasi database uji
         run: npx prisma migrate deploy
 
-      # 6. Jalankan pengujian unit dan integrasi Vitest
+      # 7. Jalankan pengujian unit dan integrasi Vitest
       - name: Jalankan tes unit dan integrasi
         run: npm run test:run
 
-      # 7. Bangun bundel produksi Next.js
+      # 8. Bangun bundel produksi Next.js
       - name: Build aplikasi Next.js
         run: npm run build
 
-      # 8. Pasang browser Chromium untuk pengujian End-to-End Playwright
+      # 9. Pasang browser Chromium untuk pengujian End-to-End Playwright
       - name: Pasang Chromium Playwright
         run: npx playwright install --with-deps chromium
 
-      # 9. Jalankan skenario pengujian E2E Playwright
+      # 10. Jalankan skenario pengujian E2E Playwright
       - name: Jalankan tes E2E Playwright
         run: npm run test:e2e
 
-      # 10. Unggah artefak laporan HTML Playwright meskipun ada kegagalan untuk debugging
+      # 11. Unggah artefak laporan HTML Playwright meskipun ada kegagalan untuk debugging
       - name: Unggah laporan Playwright
         if: always()
         uses: actions/upload-artifact@v4

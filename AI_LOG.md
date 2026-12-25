@@ -1219,3 +1219,19 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
   - `docker run --rm --entrypoint id studance:v0.3` → `uid=1001(nextjs)`.
   - `docker compose -p studance-m13 ps -a` → `db` `Up (healthy)`, `migrate` `Exited (0)`, `app` `Up (healthy)`, `proxy` `Up`.
   - `curl` HTTPS ke `/api/health` → `HTTP/2 200` (`no-store`, `{"status":"ok",...}`) saat DB hidup, dan `HTTP/2 503` (`no-store`, `{"status":"gagal","komponen":"database"}`) saat DB berhenti.
+
+### M13-1b: Perbaikan CI (`npx prisma generate` sebelum `lint`/`typecheck`) & `build:vercel`
+
+- **Tanggal & Waktu:** 26 Desember 2026, 00:16 WIB
+- **Alat / Model:** Antigravity IDE Agent (Gemini)
+- **Tujuan & Ringkasan Prompt:**
+  Memperbaiki kegagalan CI pada branch `praktikum/modul-13` dengan menjalankan `npx prisma generate` tepat setelah `npm ci` sebelum `npm run lint && npm run typecheck`, serta memperbarui skrip `build:vercel` di `package.json`.
+- **Bagian Kode / Berkas yang Terdampak:**
+  - `.github/workflows/ci.yml`: Menambahkan langkah `Generate Prisma Client` (`npx prisma generate`) setelah `npm ci` (memanfaatkan `DATABASE_URL` di `env:` tingkat job).
+  - `package.json`: Memperbarui `"build:vercel"` menjadi `"prisma generate && prisma migrate deploy && next build"`.
+- **Korelasi Mata Kuliah:**
+  - **PAW (`052355`):** Menjamin artefak `@/generated/prisma/client` tersedia pada lingkungan CI bersih dan deployment Vercel sebelum kompilasi TypeScript/Next.js.
+- **Verifikasi yang Dilakukan:**
+  - `npx prisma generate` → sukses (`Generated Prisma Client (7.10.1)`).
+  - `npm run lint` → `0` error.
+  - `npm run typecheck` → `0` error.
