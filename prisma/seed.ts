@@ -1,8 +1,10 @@
 /**
  * File prisma/seed.ts berfungsi sebagai skrip pengisi data awal (database seeder)
  * yang bersifat idempoten untuk mengisi PostgreSQL dengan akun uji (Admin, Klien,
- * Mahasiswa), saldo dompet, katalog jasa, papan proyek, riwayat transaksi escrow,
- * dan kunci publik Ed25519 untuk kebutuhan pengembangan serta pengujian.
+ * Mahasiswa), saldo dompet, katalog jasa (termasuk 30 layanan sintetis uji performa
+ * perf-seed-01 s.d. perf-seed-30), papan proyek, riwayat transaksi escrow, dan kunci
+ * publik Ed25519 untuk kebutuhan pengembangan serta pengujian.
+ * Acuan: docs/arsitektur.md & docs/kebutuhan.md
  */
 
 import 'dotenv/config';
@@ -437,6 +439,219 @@ async function main() {
         fingerprintSha256: computePublicKeyFingerprint(existingKey.publicKeyPem),
       },
     });
+  }
+
+  // 6. Katalog Jasa Tambahan Sintetis untuk Uji Performa Modul 14 (perf-seed-01 s.d. perf-seed-30)
+  // Menggunakan timestamp historis (Desember 2025) agar tidak menggeser urutan data patokan tes (seed-service-001)
+  const perfSeedTemplates: Array<{
+    title: string;
+    category: string;
+    description: string;
+    basePriceIdr: number;
+    baseDays: number;
+  }> = [
+    {
+      title: 'Pembuatan Website Profil UMKM & Katalog Produk Next.js',
+      category: 'Web Development',
+      description: 'Pengembangan website profil usaha responsif dengan SEO dasar, formulir kontak, dan performa tinggi.',
+      basePriceIdr: 450_000,
+      baseDays: 5,
+    },
+    {
+      title: 'Audit Aksesibilitas WCAG & Optimasi Desain UI Mobile',
+      category: 'UI/UX Design',
+      description: 'Evaluasi kontras warna, navigasi keyboard, dan perbaikan prototype Figma untuk aplikasi mobile.',
+      basePriceIdr: 300_000,
+      baseDays: 4,
+    },
+    {
+      title: 'Pengembangan Aplikasi Pencatat Keuangan Kampus Flutter',
+      category: 'Mobile Apps',
+      description: 'Pembuatan prototipe aplikasi lintas platform Android/iOS dengan penyimpanan lokal dan grafik pengeluaran.',
+      basePriceIdr: 750_000,
+      baseDays: 7,
+    },
+    {
+      title: 'Pembersihan Data Survei & Visualisasi Dashboard Interaktif',
+      category: 'Data & AI',
+      description: 'Olah data kuesioner riset pasar UMKM menggunakan Python dan penyusunan grafik ringkasan eksekutif.',
+      basePriceIdr: 350_000,
+      baseDays: 3,
+    },
+    {
+      title: 'Desain Identitas Visual & Paket Feed Instagram Organisasi',
+      category: 'Graphic Design',
+      description: 'Pembuatan template konten media sosial konsisten, panduan palet warna, dan poster kegiatan kampus.',
+      basePriceIdr: 200_000,
+      baseDays: 3,
+    },
+    {
+      title: 'Penulisan Artikel Blog Teknologi & Penerjemahan EN-ID',
+      category: 'Writing & Translation',
+      description: 'Penyusunan artikel informatif terstruktur untuk blog perusahaan serta terjemahan dokumen produk.',
+      basePriceIdr: 150_000,
+      baseDays: 2,
+    },
+    {
+      title: 'Penyuntingan Video Profil Acara & Podcast Kampus',
+      category: 'Video & Audio',
+      description: 'Editing video dokumentasi seminar, color grading dasar, penambahan subtitle, dan pembersihan audio.',
+      basePriceIdr: 250_000,
+      baseDays: 4,
+    },
+    {
+      title: 'Integrasi REST API & Halaman Admin Dashboard React',
+      category: 'Web Development',
+      description: 'Implementasi antarmuka panel admin terstruktur dengan tabel filter, validasi form, dan ekspor CSV.',
+      basePriceIdr: 650_000,
+      baseDays: 6,
+    },
+    {
+      title: 'Redesign Alur Checkout & Wireframe Aplikasi E-Commerce',
+      category: 'UI/UX Design',
+      description: 'Perancangan ulang alur keranjang hingga pembayaran agar lebih ringkas dan mudah digunakan di ponsel.',
+      basePriceIdr: 400_000,
+      baseDays: 5,
+    },
+    {
+      title: 'Aplikasi Presensi Kegiatan UKM Berbasis QR React Native',
+      category: 'Mobile Apps',
+      description: 'Pembuatan fitur pemindaian QR kehadiran panitia dan peserta acara lengkap dengan rekap harian.',
+      basePriceIdr: 800_000,
+      baseDays: 8,
+    },
+    {
+      title: 'Analisis Sentimen Ulasan Produk & Pelaporan Ringkas',
+      category: 'Data & AI',
+      description: 'Klasifikasi komentar pelanggan marketplace untuk memetakan keluhan utama dan peluang perbaikan produk.',
+      basePriceIdr: 500_000,
+      baseDays: 5,
+    },
+    {
+      title: 'Desain Kemasan Produk Makanan & Label Stiker UMKM',
+      category: 'Graphic Design',
+      description: 'Perancangan tata letak kemasan siap cetak resolusi tinggi dengan panduan ukuran die-cut.',
+      basePriceIdr: 275_000,
+      baseDays: 4,
+    },
+    {
+      title: 'Penyusunan Salinan Landing Page & Mikro-Kopi Aplikasi',
+      category: 'Writing & Translation',
+      description: 'Penulisan teks CTA, judul utama, dan pesan galat ramah pengguna untuk produk digital rintisan.',
+      basePriceIdr: 180_000,
+      baseDays: 3,
+    },
+    {
+      title: 'Produksi Motion Graphics Bumper & Intro Kanal YouTube',
+      category: 'Video & Audio',
+      description: 'Pembuatan animasi logo pembuka dan penutup berdurasi 10-15 detik dengan format 1080p 60fps.',
+      basePriceIdr: 320_000,
+      baseDays: 4,
+    },
+    {
+      title: 'Pembuatan Sistem Booking Ruangan & Kalender Web',
+      category: 'Web Development',
+      description: 'Aplikasi web penjadwalan peminjaman studio atau ruang rapat dengan pencegahan bentrok jadwal.',
+      basePriceIdr: 700_000,
+      baseDays: 7,
+    },
+  ];
+
+  // Jumlah total layanan tambahan performa yang di-seed (minimal 30 layanan)
+  const perfSeedTotal = 30;
+
+  // Iterasi 1 s.d. 30 secara deterministik agar proses seeding selalu idempoten
+  for (let i = 1; i <= perfSeedTotal; i += 1) {
+    // Nomor urut dua digit (01 s.d. 30) untuk slug dan ID deterministik
+    const numStr = String(i).padStart(2, '0');
+    const slug = `perf-seed-${numStr}`;
+    const serviceId = `seed-service-perf-${numStr}`;
+    const template = perfSeedTemplates[(i - 1) % perfSeedTemplates.length];
+    const batchLabel = i <= 15 ? 'Seri A' : 'Seri B';
+    const historicalCreatedAt = new Date(Date.UTC(2025, 11, 1, 0, i, 0));
+    const priceStep = i <= 15 ? 0 : 50_000;
+    const basicPrice = template.basePriceIdr + priceStep;
+
+    await prisma.service.upsert({
+      where: { slug },
+      update: {
+        providerId: studentRecord.id,
+        title: `${template.title} (${batchLabel} #${numStr})`,
+        category: template.category,
+        description: template.description,
+        status: 'ACTIVE',
+        createdAt: historicalCreatedAt,
+      },
+      create: {
+        id: serviceId,
+        providerId: studentRecord.id,
+        title: `${template.title} (${batchLabel} #${numStr})`,
+        slug,
+        category: template.category,
+        description: template.description,
+        status: 'ACTIVE',
+        createdAt: historicalCreatedAt,
+      },
+    });
+
+    // Daftar 3 paket berjenjang (BASIC, STANDARD, PREMIUM) untuk setiap layanan sintetis
+    const perfPackages = [
+      {
+        id: `seed-pkg-perf-${numStr}-basic`,
+        tier: 'BASIC' as const,
+        name: 'Paket Dasar',
+        description: 'Lingkup pengerjaan inti sesuai kebutuhan standar dengan 2 kali revisi.',
+        priceIdr: basicPrice,
+        deliveryDays: template.baseDays,
+        maxRevisions: 2,
+      },
+      {
+        id: `seed-pkg-perf-${numStr}-standard`,
+        tier: 'STANDARD' as const,
+        name: 'Paket Standar',
+        description: 'Lingkup pengerjaan menengah beserta dokumentasi aset dan 3 kali revisi.',
+        priceIdr: Math.round(basicPrice * 1.75),
+        deliveryDays: template.baseDays + 3,
+        maxRevisions: 3,
+      },
+      {
+        id: `seed-pkg-perf-${numStr}-premium`,
+        tier: 'PREMIUM' as const,
+        name: 'Paket Lengkap',
+        description: 'Lingkup pengerjaan menyeluruh dengan prioritas dukungan dan 5 kali revisi.',
+        priceIdr: Math.round(basicPrice * 2.8),
+        deliveryDays: template.baseDays + 6,
+        maxRevisions: 5,
+      },
+    ];
+
+    for (const pkg of perfPackages) {
+      await prisma.servicePackage.upsert({
+        where: {
+          serviceId_tier: {
+            serviceId,
+            tier: pkg.tier,
+          },
+        },
+        update: {
+          name: pkg.name,
+          description: pkg.description,
+          priceIdr: pkg.priceIdr,
+          deliveryDays: pkg.deliveryDays,
+          maxRevisions: pkg.maxRevisions,
+        },
+        create: {
+          id: pkg.id,
+          serviceId,
+          tier: pkg.tier,
+          name: pkg.name,
+          description: pkg.description,
+          priceIdr: pkg.priceIdr,
+          deliveryDays: pkg.deliveryDays,
+          maxRevisions: pkg.maxRevisions,
+        },
+      });
+    }
   }
 
   // Hitung dan tampilkan ringkasan jumlah record di database setelah proses seeding selesai

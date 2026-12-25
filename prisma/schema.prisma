@@ -274,6 +274,7 @@ model Service {
 
   @@index([providerId])
   @@index([category, status])
+  @@index([status, createdAt])
   @@map("services")
 }
 
@@ -294,6 +295,7 @@ model ServicePackage {
 
   @@unique([serviceId, tier])
   @@index([priceIdr])
+  @@index([serviceId, priceIdr])
   @@map("service_packages")
 }
 

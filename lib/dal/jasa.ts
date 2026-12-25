@@ -1,8 +1,10 @@
 /**
  * File ini berfungsi sebagai Data Access Layer (DAL) untuk modul Katalog Jasa (Services):
- * menangani pencarian & detail jasa publik, pembuatan/pembaruan/penghapusan jasa dengan
- * pengecekan otorisasi & anti-IDOR, toggle status ketersediaan mahasiswa, serta pembuatan
- * thread konsultasi Request Scope sebelum transaksi pesanan dimulai.
+ * menangani pencarian & detail jasa publik (dengan proyeksi select minimal untuk mencegah
+ * over-fetching), pembuatan/pembaruan/penghapusan jasa dengan pengecekan otorisasi &
+ * anti-IDOR, toggle status ketersediaan mahasiswa, serta pembuatan thread konsultasi
+ * Request Scope sebelum transaksi pesanan dimulai.
+ * Acuan: docs/arsitektur.md & docs/kebutuhan.md
  */
 
 // Memastikan seluruh kueri database & pengecekan sesi hanya berjalan di sisi server
@@ -67,7 +69,7 @@ export async function listServices(rawQuery: Partial<ListServiceQuery> = {}) {
       : {}),
   };
 
-  // Jalankan kueri data dan hitung total item secara paralel untuk efisiensi paginasi
+  // Jalankan kueri data (proyeksi select minimal tanpa over-fetching) dan hitung total item secara paralel
   const skip = (page - 1) * limit;
   const [items, totalItems] = await Promise.all([
     db.service.findMany({
@@ -75,19 +77,27 @@ export async function listServices(rawQuery: Partial<ListServiceQuery> = {}) {
       skip,
       take: limit,
       orderBy: { createdAt: 'desc' },
-      include: {
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        category: true,
+        status: true,
+        createdAt: true,
         provider: {
           select: {
             id: true,
             name: true,
             campusName: true,
-            campusDomain: true,
             isAvailable: true,
-            studentStatus: true,
           },
         },
         packages: {
+          select: {
+            priceIdr: true,
+          },
           orderBy: { priceIdr: 'asc' },
+          take: 1,
         },
       },
     }),

@@ -69,4 +69,7 @@ playwright/.auth/
 playwright-report/
 test-results/
 
+# Laporan mentah Lighthouse Modul 14 (tidak di-commit)
+docs/praktikum/perf/*.report.json
+
 !.env.test.example

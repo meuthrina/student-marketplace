@@ -1,0 +1,42 @@
+# Bukti EXPLAIN ANALYZE — Praktikum Modul 14 PAW (M14-2)
+# Tanggal: 2026-12-25T19:43:28.296Z
+# Acuan: prisma/schema.prisma & docs/praktikum/perf/kondisi-uji.md
+
+=== 1. Daftar Indeks pada Tabel services & service_packages ===
+service_packages | service_packages_pkey | CREATE UNIQUE INDEX service_packages_pkey ON public.service_packages USING btree (id)
+service_packages | service_packages_price_idr_idx | CREATE INDEX service_packages_price_idr_idx ON public.service_packages USING btree (price_idr)
+service_packages | service_packages_service_id_price_idr_idx | CREATE INDEX service_packages_service_id_price_idr_idx ON public.service_packages USING btree (service_id, price_idr)
+service_packages | service_packages_service_id_tier_key | CREATE UNIQUE INDEX service_packages_service_id_tier_key ON public.service_packages USING btree (service_id, tier)
+services | services_category_status_idx | CREATE INDEX services_category_status_idx ON public.services USING btree (category, status)
+services | services_pkey | CREATE UNIQUE INDEX services_pkey ON public.services USING btree (id)
+services | services_provider_id_idx | CREATE INDEX services_provider_id_idx ON public.services USING btree (provider_id)
+services | services_slug_key | CREATE UNIQUE INDEX services_slug_key ON public.services USING btree (slug)
+services | services_status_created_at_idx | CREATE INDEX services_status_created_at_idx ON public.services USING btree (status, created_at)
+
+=== 2. EXPLAIN ANALYZE Default Planner (enable_seqscan = on, 31 baris) ===
+Limit  (cost=3.10..3.13 rows=12 width=142) (actual time=0.087..0.088 rows=12 loops=1)
+  ->  Sort  (cost=3.10..3.18 rows=31 width=142) (actual time=0.086..0.086 rows=12 loops=1)
+        Sort Key: created_at DESC
+        Sort Method: top-N heapsort  Memory: 31kB
+        ->  Seq Scan on services  (cost=0.00..2.39 rows=31 width=142) (actual time=0.016..0.028 rows=31 loops=1)
+              Filter: (status = 'ACTIVE'::"ListingStatus")
+Planning Time: 0.924 ms
+Execution Time: 0.117 ms
+
+=== 3. EXPLAIN ANALYZE services dengan SET enable_seqscan = off ===
+Limit  (cost=0.14..5.89 rows=12 width=142) (actual time=0.049..0.056 rows=12 loops=1)
+  ->  Index Scan Backward using services_status_created_at_idx on services  (cost=0.14..14.99 rows=31 width=142) (actual time=0.048..0.053 rows=12 loops=1)
+        Index Cond: (status = 'ACTIVE'::"ListingStatus")
+Planning Time: 0.143 ms
+Execution Time: 0.085 ms
+
+=== 4. EXPLAIN ANALYZE service_packages dengan SET enable_seqscan = off ===
+Limit  (cost=0.14..3.43 rows=1 width=4) (actual time=0.038..0.039 rows=1 loops=1)
+  ->  Index Only Scan using service_packages_service_id_price_idr_idx on service_packages  (cost=0.14..10.00 rows=3 width=4) (actual time=0.037..0.038 rows=1 loops=1)
+        Index Cond: (service_id = 'seed-service-001'::text)
+        Heap Fetches: 1
+Planning Time: 0.499 ms
+Execution Time: 0.054 ms
+
+=== 5. Pemulihan Sesi ===
+enable_seqscan = on
