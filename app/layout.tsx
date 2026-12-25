@@ -2,18 +2,21 @@
  * File app/layout.tsx berfungsi sebagai kerangka induk utama (Root Layout) berbasis
  * Server Component untuk seluruh halaman Next.js App Router Studance: mengatur font
  * global, metadata SEO, pembacaan sesi & atribut profil pengguna secara aman di server
- * (getInitialNavUser), tautan aksesibilitas WCAG, serta tata letak Navbar, konten utama,
+ * dengan deduplikasi React.cache (getInitialNavUser), tautan aksesibilitas WCAG,
+ * pemantauan Web Vitals produksi (<WebVitals />), serta tata letak Navbar, konten utama,
  * Footer, dan MobileNav.
+ * Acuan: docs/arsitektur.md & docs/kebutuhan.md
  */
 
 import type { Metadata, Viewport } from 'next';
 import '@/styles/globals.css';
 import { Inter, Instrument_Serif } from 'next/font/google';
-import { Suspense } from 'react';
+import { Suspense, cache } from 'react';
 import { headers } from 'next/headers';
 import { Navbar } from '@/components/layout/Navbar';
 import { MobileNav } from '@/components/layout/MobileNav';
 import { Footer } from '@/components/layout/Footer';
+import { WebVitals } from '@/components/layout/WebVitals';
 import type { NavUser } from '@/components/layout/types';
 import { auth } from '@/lib/auth/index';
 import { db } from '@/lib/db';
@@ -57,8 +60,8 @@ export const viewport: Viewport = {
   themeColor: '#141416',
 };
 
-// Mengambil data profil ringkas pengguna (NavUser) di sisi server dari sesi Better Auth & PostgreSQL
-async function getInitialNavUser(): Promise<NavUser | null> {
+// Mengambil data profil ringkas pengguna (NavUser) di sisi server dengan React.cache agar dideduplikasi per request
+const getInitialNavUser = cache(async (): Promise<NavUser | null> => {
   try {
     const hdrs = await headers();
     const session = await auth.api.getSession({ headers: hdrs });
@@ -84,7 +87,7 @@ async function getInitialNavUser(): Promise<NavUser | null> {
     // Kembalikan null secara aman jika sesi tidak valid atau terjadi gangguan sementara
     return null;
   }
-}
+});
 
 async function NavbarWithSession() {
   const user = await getInitialNavUser();
@@ -137,6 +140,9 @@ export default function RootLayout({ children }: RootLayoutProps) {
         <Suspense fallback={<MobileNav user={null} />}>
           <MobileNavWithSession />
         </Suspense>
+
+        {/* 5. Pemantauan Web Vitals Produksi (aktif hanya pada NODE_ENV === "production") */}
+        <WebVitals />
       </body>
     </html>
   );

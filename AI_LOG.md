@@ -1252,3 +1252,56 @@ Sesuai dengan ketentuan RPS MK Pengembangan Aplikasi Web, Kriptografi, dan Keama
 - **Verifikasi yang Dilakukan:**
   - Pemeriksaan keberadaan berkas screenshot di `docs/praktikum/image/modul-13/` (`ss-01-branch-protection.png` dan `s-02-cookie-secure.png`).
   - Pemeriksaan `git status --short` dan `git ls-files` untuk memastikan tidak ada berkas rahasia yang ikut ter-track.
+
+
+---
+
+## Log Riwayat Penggunaan AI — Praktikum Modul 14 PAW (M14-1: Pengukuran Awal & Audit Baseline)
+
+- **Tanggal & Waktu:** 26 Desember 2026, 02:30 WIB
+- **Alat / Model:** Antigravity (Gemini)
+- **Tujuan & Ringkasan Prompt:**
+  Menyiapkan branch `praktikum/modul-14`, membuat skrip median Lighthouse (`scripts/median-lh.mjs`), menambahkan toggle diagnosis lokal `PRISMA_LOG=query` pada `lib/db.ts` dan `.env.example`, memperkaya `prisma/seed.ts` dengan 30 layanan jasa sintetis idempoten (`perf-seed-01` s.d. `perf-seed-30`) tanpa menggeser data patokan tes, menjalankan 5 ulangan Lighthouse lokal (build produksi) & produksi Vercel, mengaudit INP/LCP (4× CPU) & JS transferred via Playwright CDP, menjalankan `npx next analyze --output`, menghitung baris `prisma:query`, serta mendokumentasikan `docs/praktikum/perf/kondisi-uji.md`.
+- **Bagian Kode / Berkas yang Terdampak:**
+  - `.gitignore` (menambahkan `docs/praktikum/perf/*.report.json`)
+  - `scripts/median-lh.mjs` (baru; mendukung ekstraksi elemen LCP Lighthouse v13 `lcp-breakdown-insight` & fallback v12)
+  - `lib/db.ts` & `.env.example` (toggle `PRISMA_LOG=query` untuk diagnosis lokal)
+  - `prisma/seed.ts` (30 layanan sintetis `perf-seed-01`..`perf-seed-30` dengan timestamp historis Desember 2025 agar `seed-service-001` tetap di urutan teratas)
+  - `docs/praktikum/perf/kondisi-uji.md` (baru)
+  - `docs/praktikum/image/modul-14/ss-01-lh-sebelum.png` & `ss-02-perf-sebelum.png` (baru)
+  - `.agents/context/timeline.md` (penambahan baris kronologis 39)
+- **Korelasi Mata Kuliah:**
+  - **PAW (`052355`):** Pengukuran performa Core Web Vitals (LCP, TBT, TTFB, CLS, INP), audit bundle klien (`next analyze`), dan audit efisiensi kueri ORM Prisma.
+  - **Kriptografi (`052357`):** Menjaga data patokan kunci publik Ed25519 dan kredensial Argon2id di `prisma/seed.ts` tetap utuh dan idempoten.
+  - **Keamanan Siber (`052353`):** Menjaga `PRISMA_LOG=` kosong secara default agar SQL tidak bocor ke log produksi serta menjaga `.gitignore` memblokir laporan mentah `.report.json`.
+- **Verifikasi yang Dilakukan:**
+  - `npx prisma migrate deploy` & `npx prisma db seed` dijalankan 2× berturut-turut: idempoten (`31` services, `3` users, `2` projects).
+  - `npm run test:run`: `15/15` file, `111/111` tes lulus.
+  - `npm run build` + `npm run start` + 5× Lighthouse lokal (`sebelum`: Skor `99`, LCP `913 ms`, TBT `92 ms`, TTFB `3 ms`, CLS `0.000`) & 5× Lighthouse Vercel (`prod-sebelum`: Skor `99`, LCP `2111 ms`, TBT `31 ms`, TTFB `19 ms`, CLS `0.000`).
+  - Playwright CDP 4× CPU (`INP 24 ms`, JS transferred `158.91 KB`), `npx next analyze --output`, dan `PRISMA_LOG=query` (`4` baris query).
+
+
+---
+
+## Log Riwayat Penggunaan AI — Praktikum Modul 14 PAW (M14-2: Implementasi Optimasi Nyata, Indeks DB, Web Vitals & Pengukuran Ulang)
+
+- **Tanggal & Waktu:** 26 Desember 2026, 02:47 WIB
+- **Alat / Model:** Antigravity (Gemini)
+- **Tujuan & Ringkasan Prompt:**
+  Menerapkan 4 optimasi nyata berdasarkan baseline M14-1 (proyeksi `select` minimal di `lib/dal/jasa.ts`, indeks komposit `[status, createdAt]` & `[serviceId, priceIdr]` di `prisma/schema.prisma` beserta bukti `EXPLAIN ANALYZE`, deduplikasi sesi `React.cache()` di `app/layout.tsx`, serta code splitting `next/dynamic` pada overlay Navbar di `components/layout/Navbar.tsx`), memasang pemantauan Web Vitals produksi (`components/layout/WebVitals.tsx` & `app/api/v1/vitals/route.ts`), lalu menjalankan pengukuran ulang lokal 5× Lighthouse (`sesudah`), audit CDP, `next analyze`, dan `PRISMA_LOG=query`.
+- **Bagian Kode / Berkas yang Terdampak:**
+  - `lib/dal/jasa.ts` (proyeksi `select` minimal + `packages: { select: { priceIdr: true }, take: 1 }`)
+  - `prisma/schema.prisma` & `prisma/migrations/20261225194238_add_perf_indexes_service_catalog/migration.sql` (2 indeks komposit)
+  - `docs/bukti/modul-14-explain.txt` (bukti `EXPLAIN ANALYZE` default & `enable_seqscan = off`)
+  - `app/layout.tsx` (`React.cache()` pada `getInitialNavUser` & mount `<WebVitals />`)
+  - `components/layout/Navbar.tsx` (`next/dynamic` dengan `ssr: false` untuk `NavbarProfileDropdown` & `NavbarTabletDrawer`)
+  - `components/layout/WebVitals.tsx` & `app/api/v1/vitals/route.ts` (baru)
+  - `docs/praktikum/image/modul-14/ss-03-lh-sesudah.png`, `docs/praktikum/perf/kondisi-uji.md`, `.agents/context/timeline.md`
+- **Korelasi Mata Kuliah:**
+  - **PAW (`052355`):** Optimasi kueri ORM, indeks basis data terverifikasi `EXPLAIN ANALYZE`, deduplikasi render server `React.cache()`, code splitting `next/dynamic`, dan telemetri RUM Web Vitals.
+  - **Kriptografi (`052357`):** Menjaga seluruh modul kriptografi dan tes Ed25519/HKDF/AES-GCM tetap lulus 100% pasca-optimasi.
+  - **Keamanan Siber (`052353`):** Validasi Zod `.strict()` + batas atas nilai pada `POST /api/v1/vitals`, sanitasi payload tanpa query string/PII, serta `PRISMA_LOG=` tetap kosong secara default.
+- **Verifikasi yang Dilakukan:**
+  - `npx prisma migrate dev --name add_perf_indexes_service_catalog`, `npx prisma generate`, `npm run db:test`: sukses.
+  - `npm run lint` (`0` error), `npm run typecheck` (`0` error), `npm run test:run` (`15/15` file, `111/111` tes lulus), `npm run build` (sukses).
+  - 5× Lighthouse lokal (`sesudah`: Skor `97`, LCP `915 ms`, TBT `104 ms`, TTFB `4 ms`, CLS `0.000`), CDP INP 4× CPU (`24 ms`), JS transferred (`162.81 KB`), `PRISMA_LOG=query` (`4` baris dengan proyeksi kolom ramping), dan uji `POST /api/v1/vitals` (`204` valid / `400` invalid + log JSON terverifikasi).

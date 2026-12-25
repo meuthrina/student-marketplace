@@ -1,7 +1,16 @@
+/**
+ * File components/layout/Navbar.tsx berfungsi sebagai bilah navigasi utama (Single
+ * Unified Floating Pill Navbar) lintas seluruh halaman Studance. Menu dropdown profil
+ * dan drawer tablet dimuat secara lazy menggunakan next/dynamic (ssr: false) agar tidak
+ * membebani bundel JavaScript awal (first paint) saat menu belum dibuka.
+ * Acuan: docs/arsitektur.md & docs/kebutuhan.md
+ */
+
 'use client';
 
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import {
   GraduationCap,
@@ -12,10 +21,26 @@ import {
   Shield,
 } from 'lucide-react';
 import { NavbarLinks } from '@/components/layout/NavbarLinks';
-import { NavbarProfileDropdown } from '@/components/layout/NavbarProfileDropdown';
 import { NavbarMobileActions } from '@/components/layout/NavbarMobileActions';
-import { NavbarTabletDrawer } from '@/components/layout/NavbarTabletDrawer';
 import type { NavUser } from '@/components/layout/types';
+
+// Muat dropdown profil secara dinamis (hanya saat pengguna login dan membuka menu profil)
+const NavbarProfileDropdown = dynamic(
+  () =>
+    import('@/components/layout/NavbarProfileDropdown').then(
+      (mod) => mod.NavbarProfileDropdown
+    ),
+  { ssr: false }
+);
+
+// Muat drawer navigasi tablet/seluler secara dinamis (hanya saat tombol hamburger dibuka)
+const NavbarTabletDrawer = dynamic(
+  () =>
+    import('@/components/layout/NavbarTabletDrawer').then(
+      (mod) => mod.NavbarTabletDrawer
+    ),
+  { ssr: false }
+);
 
 function getInitials(name = ''): string {
   return (
@@ -194,11 +219,13 @@ function NavbarContent({ user }: NavbarProps) {
                   <ChevronDown className="w-3.5 h-3.5 text-[#52525B] hidden sm:block" />
                 </button>
 
-                <NavbarProfileDropdown
-                  user={user}
-                  isOpen={profileMenuOpen}
-                  onClose={() => setProfileMenuOpen(false)}
-                />
+                {profileMenuOpen && (
+                  <NavbarProfileDropdown
+                    user={user}
+                    isOpen={profileMenuOpen}
+                    onClose={() => setProfileMenuOpen(false)}
+                  />
+                )}
               </div>
             </div>
           )}
@@ -211,14 +238,16 @@ function NavbarContent({ user }: NavbarProps) {
         </div>
       </nav>
 
-      {/* Mobile/Tablet Navigation Drawer */}
-      <NavbarTabletDrawer
-        isOpen={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
-        isVerifiedStudent={isVerified}
-        isAdmin={isAdmin}
-        isAuthenticated={isAuthenticated}
-      />
+      {/* Mobile/Tablet Navigation Drawer (dimuat lazy saat dibuka) */}
+      {mobileMenuOpen && (
+        <NavbarTabletDrawer
+          isOpen={mobileMenuOpen}
+          onClose={() => setMobileMenuOpen(false)}
+          isVerifiedStudent={isVerified}
+          isAdmin={isAdmin}
+          isAuthenticated={isAuthenticated}
+        />
+      )}
     </header>
   );
 }

@@ -32,16 +32,16 @@ function getPrismaClient(): PrismaClient {
     connectionString,
   });
 
-  // Buat instance PrismaClient baru dengan tingkat log sesuai mode runtime
+  // Tentukan tingkat log Prisma: aktifkan query log hanya saat PRISMA_LOG=query (diagnosis lokal)
+  const prismaLogLevels: Array<"query" | "warn" | "error"> =
+    process.env.PRISMA_LOG === "query"
+      ? ["query", "warn", "error"]
+      : ["warn", "error"];
+
+  // Buat instance PrismaClient baru dengan tingkat log sesuai mode diagnosis
   const client = new PrismaClient({
     adapter,
-    // Atur tingkat log: tampilkan query jika diaktifkan, error-only di prod, warn & error di dev
-    log:
-      process.env.PRISMA_LOG_QUERIES === "1"
-        ? ["query", "warn", "error"]
-        : process.env.NODE_ENV === "production"
-          ? ["error"]
-          : ["warn", "error"],
+    log: prismaLogLevels,
   });
 
   // Simpan instance ke global agar tetap singleton lintas hot-reload maupun permintaan runtime
