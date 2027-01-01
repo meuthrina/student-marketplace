@@ -51,7 +51,7 @@ jobs:
     steps:
       # 1. Ambil kode sumber repositori
       - name: Checkout repositori
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # 2. Siapkan Node.js 24 LTS dengan cache npm
       - name: Setup Node.js 24
